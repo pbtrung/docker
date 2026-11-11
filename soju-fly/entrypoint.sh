@@ -123,9 +123,10 @@ lighttpd -t -f /script/lighttpd.conf
 # a running service with no admin. Forward shutdown to soju for a clean exit.
 soju_pid=
 lighttpd_pid=
+cron_pid=
 cleanup() {
-  kill -TERM ${soju_pid:+"$soju_pid"} ${lighttpd_pid:+"$lighttpd_pid"} 2>/dev/null || true
-  wait ${soju_pid:+"$soju_pid"} ${lighttpd_pid:+"$lighttpd_pid"} 2>/dev/null || true
+  kill -TERM ${soju_pid:+"$soju_pid"} ${lighttpd_pid:+"$lighttpd_pid"} ${cron_pid:+"$cron_pid"} 2>/dev/null || true
+  wait ${soju_pid:+"$soju_pid"} ${lighttpd_pid:+"$lighttpd_pid"} ${cron_pid:+"$cron_pid"} 2>/dev/null || true
 }
 trap cleanup EXIT
 trap 'exit 143' TERM
@@ -179,6 +180,9 @@ unset admin_password
 env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
   lighttpd -D -f /script/lighttpd.conf &
 lighttpd_pid=$!
-printf 'Started soju-rs and gamja on port 8080\n'
-# An exit of either service stops the container for Fly to restart it.
-wait -n "$soju_pid" "$lighttpd_pid"
+env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+  TZ="${TZ:-UTC}" crond -f -d 8 &
+cron_pid=$!
+printf 'Started soju-rs, gamja on port 8080, and cron\n'
+# An exit of any service stops the container for Fly to restart it.
+wait -n "$soju_pid" "$lighttpd_pid" "$cron_pid"

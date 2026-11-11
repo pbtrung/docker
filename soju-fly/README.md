@@ -5,6 +5,8 @@ The soju and gamja setup from [soju-nf](../soju-nf), using WireGuard
 `/socket` to soju on `127.0.0.1:8081`. Plain IRC listens on port 6667.
 `/test.html` serves the lighttpd test page; `/healthz` returns `ok`.
 Logs go to stdout/stderr, retaining the Fly logging permission fix.
+BusyBox cron runs `ping -n -c 1 -W 2` against each of `100.96.0.3` and
+`100.96.0.4` every two minutes (`*/2 * * * *`), with output in the Fly logs.
 
 Fly runs one always-on 256 MB machine in `iad`, with no public service and
 a 1 GB volume `soju_data` mounted at `/data`. The database remains at
@@ -95,7 +97,7 @@ after an earlier export are not lost. Startup fixes ownership for the
 
 The bundled config uses `message-store db`, five-day message expiry, and
 a 200-message CHATHISTORY limit, matching soju-nf. Startup waits for the
-admin socket before serving gamja and supervises soju and lighttpd.
+admin socket before serving gamja and supervises soju, lighttpd, and cron.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |

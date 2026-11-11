@@ -66,6 +66,7 @@ COPY update-gamja.sh /usr/local/bin/
 COPY lighttpd.conf /script/lighttpd.conf
 COPY index.html /var/www/localhost/htdocs/test.html
 COPY entrypoint.sh /script/entrypoint.sh
+COPY root.crontab /etc/crontabs/root
 RUN printf 'ok\n' >/var/www/localhost/htdocs/healthz
 
 WORKDIR /data
