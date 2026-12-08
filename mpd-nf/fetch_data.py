@@ -24,6 +24,8 @@ from mpd import MPDClient, MPDError
 
 ROOT = Path('/data/modal')
 STATE = ROOT / '.fetch-data'
+LOCK = STATE / 'lock'
+PLAYLIST = ROOT / 'playlist.m3u'
 SCHEDULE = STATE / 'schedule.json'
 PENDING_PLAYLIST = STATE / 'pending.m3u'
 RELOADING_PLAYLIST = STATE / 'reloading.m3u'
@@ -132,7 +134,7 @@ def load_schedule():
     modal_volume('get', '/playlist.m3u', str(playlist))
     tracks = read_playlist(playlist)
     schedule = {'tracks': shuffle_tracks(tracks), 'cursor': 0, 'sizes': tagged_sizes(tracks)}
-    playlist.replace(ROOT / 'playlist.m3u')
+    playlist.replace(PLAYLIST)
     save_json(SCHEDULE, schedule)
     return schedule
 
@@ -219,11 +221,13 @@ def plan_batch(order, sizes, cursor, prefetch):
     return batch, downloads, whole_folders
 
 
-def empty_directory(directory):
+def empty_directory(directory, *, keep=None):
     if directory.resolve() != directory:
         raise RuntimeError(f'Refusing to clear a symlinked directory: {directory}')
     directory.mkdir(parents=True, exist_ok=True)
     for entry in list(directory.iterdir()):
+        if entry == keep:
+            continue
         if not entry.is_symlink() and entry.is_dir():
             shutil.rmtree(entry)
         else:
@@ -242,7 +246,7 @@ def apply_refresh():
 
     schedule = {'tracks': shuffle_tracks(tracks), 'cursor': 0, 'sizes': tagged_sizes(tracks)}
     save_json(SCHEDULE, schedule)
-    RELOADING_PLAYLIST.replace(ROOT / 'playlist.m3u')
+    RELOADING_PLAYLIST.replace(PLAYLIST)
     list_folder.cache_clear()
     print('Using refreshed playlist.m3u', flush=True)
     return schedule
@@ -387,7 +391,7 @@ def start_batch(client, batch):
     return song_ids
 
 
-def wait_for_batch(client, song_ids):
+def watch_batch(client, song_ids):
     previous_version = None
     marker_seen = False
     while True:
@@ -405,6 +409,7 @@ def wait_for_batch(client, song_ids):
             if marker_seen:
                 return
             raise RuntimeError('MPD queue emptied before the batch-end marker played')
+        yield
         time.sleep(0.5)
 
 
@@ -432,23 +437,42 @@ def play_batches():
                 if PENDING_PLAYLIST.exists():
                     continue
                 batch = activate_batch()
+                playing_schedule = schedule
                 next_batch = None
                 with mpd_session() as client:
                     song_ids = start_batch(client, batch)
                     if song_ids:
                         count = len(song_ids) - 1
                         print(f'Playing batch of {count} tracks', flush=True)
-                        if not PENDING_PLAYLIST.exists():
+                        next_batch = downloader.submit(
+                            prepare_batch, schedule['tracks'], schedule['sizes'], batch['end'], cancel_prefetch
+                        )
+                        for _ in watch_batch(client, song_ids):
+                            if (next_batch is None or not next_batch.done()
+                                    or not PENDING_PLAYLIST.exists()):
+                                continue
+                            # The previous download has released the shared cache.
+                            next_batch = None
+                            try:
+                                refreshed = apply_refresh()
+                            except RECOVERABLE as error:
+                                print(f'fetch_data.py: {error}. Will retry refresh after playback.',
+                                      file=sys.stderr, flush=True)
+                                continue
+                            if refreshed is None:
+                                continue
+                            schedule = refreshed
                             next_batch = downloader.submit(
-                                prepare_batch, schedule['tracks'], schedule['sizes'], batch['end'], cancel_prefetch
+                                prepare_batch, schedule['tracks'], schedule['sizes'], schedule['cursor'],
+                                cancel_prefetch,
                             )
-                        wait_for_batch(client, song_ids)
                         print(f'Finished batch of {count} tracks', flush=True)
                         skipped = 0
                     else:
                         skipped += batch['end'] - batch['start']
-                schedule['cursor'] = batch['end']
-                save_json(SCHEDULE, schedule)
+                if schedule is playing_schedule and not RELOADING_PLAYLIST.exists():
+                    schedule['cursor'] = batch['end']
+                    save_json(SCHEDULE, schedule)
                 empty_directory(ACTIVE)
                 if skipped >= len(schedule['tracks']):
                     raise RuntimeError('No playable tracks found in a full pass through the playlist')
@@ -477,13 +501,19 @@ def main():
     if options.refresh:
         request_refresh()
         return
-    with (STATE / 'lock').open('a') as lock:
+    with LOCK.open('a') as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeError('Another fetch_data.py process is running') from None
+        reset_pending = True
         while True:
             try:
+                if reset_pending:
+                    # Keep the lock file so every fetcher locks the same inode.
+                    empty_directory(STATE, keep=LOCK)
+                    PLAYLIST.unlink(missing_ok=True)
+                    reset_pending = False
                 play_batches()
             except RECOVERABLE as error:
                 print(f'fetch_data.py: {error}. Retrying playback.', file=sys.stderr, flush=True)
