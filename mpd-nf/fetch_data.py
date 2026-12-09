@@ -353,6 +353,7 @@ def start_batch(client, batch):
 
 
 def watch_batch(client, song_ids, previous_version):
+    marker_id = song_ids[-1]
     previous_length = len(song_ids)
     marker_seen = False
     while True:
@@ -361,19 +362,27 @@ def watch_batch(client, song_ids, previous_version):
             raise RuntimeError(f'MPD reported {error}')
         version = int(status['playlist'])
         length = int(status['playlistlength'])
-        if status['state'] == 'play' and status.get('songid') == song_ids[-1] and length == 1:
+        if status['state'] == 'play' and status.get('songid') == marker_id:
             marker_seen = True
-        if status['state'] == 'stop' and length == 0:
-            # Consume removes tracks one at a time. A queue clear bumps the
-            # version only once, even if multiple entries were still queued.
-            removed = (version - previous_version) % QUEUE_VERSION_PERIOD
-            if marker_seen or (previous_length > 0 and removed == previous_length):
-                return
-            raise RuntimeError('MPD queue emptied before the batch-end marker played')
         if version != previous_version:
-            pending = [song['id'] for song in client.playlistinfo()]
-            if pending and pending != song_ids[-len(pending):]:
+            pending = [song['id'] for song in client.playlistinfo()] if length else []
+            if len(pending) != length:
+                # Playback advanced between status and playlistinfo.
+                continue
+            pending_ids = set(pending)
+            if pending != [song_id for song_id in song_ids if song_id in pending_ids]:
                 raise RuntimeError('MPD queue changed while this batch was active')
+            if marker_id not in pending_ids:
+                # Consume removes tracks one at a time. A queue clear bumps
+                # the version only once, regardless of how many it removes.
+                changes = (version - previous_version) % QUEUE_VERSION_PERIOD
+                consumed = length < previous_length and changes == previous_length - length
+                if status['state'] == 'stop' and 'songid' not in status and (marker_seen or consumed):
+                    # Playing a later track can leave skipped tracks queued.
+                    if pending:
+                        client.clear()
+                    return
+                raise RuntimeError('MPD queue lost the batch-end marker before playback finished')
         previous_version = version
         previous_length = length
         yield
