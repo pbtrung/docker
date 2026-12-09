@@ -25,15 +25,14 @@ Open `/` for the web player and press **Play** to hear a randomly selected playl
 | --- | --- |
 | `/` | Web player for the random playlist |
 | `/path=<volume-path>` | Web player for a specific lossless file |
-| `/?audio=1` | Raw Ogg Opus for the random playlist |
-| `/path=<volume-path>?audio=1` | Raw Ogg Opus for a specific lossless file |
+| `/stream` | Raw Ogg Opus for VLC, mpv, and other audio players |
 | `/playlist` | JSON list of playable paths from the configured M3U |
 | `/metadata` | JSON metadata for the current track |
 | `/metrics` | JSON process and streaming metrics |
 
-The service supports one broadcast with up to 20 concurrent listeners. Starting another broadcast or joining a full broadcast returns HTTP `503` until a slot is available. The server sends up to five seconds of audio ahead of playback so players can buffer it. The server streams files from Modal and does not need a persistent volume. Restart the service to load changes to the M3U.
+The service supports one broadcast with up to 20 concurrent listeners. Starting another broadcast or joining a full broadcast returns HTTP `503` until a slot is available. Playlist playback starts with a random folder, plays its tracks in order, then continues through the remaining folders. The server sends up to five seconds of audio ahead of playback so players can buffer it. The server streams files from Modal and does not need a persistent volume. Restart the service to load changes to the M3U.
 
-Search the playlist by track or folder name and select a result to play it. The web player polls `/metadata` and `/metrics` every five seconds and shows the latest statistics in a table. Use either raw audio URL with an external player that supports HTTP Basic authentication and Ogg Opus.
+Search the playlist by track or folder name and select a result to play it. The web player polls `/metadata` and `/metrics` every five seconds and shows the latest statistics in a table. `/stream` picks a random playlist folder and serves its audio as Ogg Opus for external players.
 
 ## Player development
 

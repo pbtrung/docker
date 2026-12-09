@@ -504,10 +504,8 @@ class Broadcast:
                         ):
                             raise
                         LOG.warning("Skipping an unplayable playlist entry: %s", exc)
-                if self.next_page:
-                    break
             if not self.next_page:
-                self.error = (422, "Selected folder contained no playable audio")
+                self.error = (422, "Playlist contained no playable audio")
         except StreamError as exc:
             self.error = (exc.status, str(exc))
         except Exception:
@@ -804,17 +802,19 @@ def create_app(volume, settings=Settings(), playlist=None):
         app.mount("/assets", StaticFiles(directory=PLAYER_DIR / "assets"), name="player-assets")
 
     @app.get("/")
-    async def play_playlist(audio: bool = False):
-        if not audio:
-            return player()
+    async def play_playlist():
+        return player()
+
+    @app.get("/stream")
+    async def stream_playlist():
         if not folders:
             raise HTTPException(404, "No playlist configured")
         return join(None)
 
     @app.get("/path={filename:path}")
-    async def play(filename: str, audio: bool = False):
+    async def play(filename: str):
         validate_path(filename)
-        return join(filename) if audio else player()
+        return player()
 
     @app.get("/metadata")
     async def metadata():

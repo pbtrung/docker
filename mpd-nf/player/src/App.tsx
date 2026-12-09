@@ -91,7 +91,7 @@ export function App() {
     const element = audio.current;
     if (!element) return;
     const request = ++playbackRequest.current;
-    const url = `${selectedPath === null ? "/" : fileRoute(selectedPath)}?audio=1`;
+    const url = selectedPath === null ? "/stream" : fileRoute(selectedPath);
     setElapsed(0);
     setMediaDuration(null);
     setPlayback("connecting");
@@ -127,6 +127,21 @@ export function App() {
       window.history.pushState(null, "", url);
     setPath(selectedPath);
     void startAudio(selectedPath, switching);
+  }
+
+  async function playNextTrack() {
+    const currentPath = track?.path;
+    if (!currentPath) return;
+    try {
+      const response = await fetch("/playlist", { cache: "no-store" });
+      if (!response.ok) return;
+      const data: { tracks: string[] } = await response.json();
+      const currentIndex = data.tracks.indexOf(currentPath);
+      const nextPath = data.tracks[currentIndex + 1];
+      if (nextPath) selectTrack(nextPath);
+    } catch {
+      // Keep the finished track visible if the playlist cannot be loaded.
+    }
   }
 
   return (
@@ -175,7 +190,10 @@ export function App() {
               if (path !== null)
                 setMediaDuration(Number.isFinite(value) ? value : null);
             }}
-            onEnded={() => setPlayback("ended")}
+            onEnded={() => {
+              setPlayback("ended");
+              void playNextTrack();
+            }}
             onError={() => {
               if (playback === "playing") setPlayback("error");
             }}
