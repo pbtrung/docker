@@ -235,7 +235,9 @@ class Transcode:
             formats = source.format.name.split(",")
             if "matroska" in formats or ("m4a" in formats and not source.streams.video):
                 raise StreamError(415, "M4A and Matroska are excluded")
-            track = next((audio for audio in source.streams.audio if lossless_codec(audio)), None)
+            track = next(
+                (audio for audio in source.streams.audio if lossless_codec(audio)), None
+            )
             if track is None:
                 raise StreamError(415, "No lossless audio stream found")
             decoded = source.decode(track)
@@ -278,10 +280,14 @@ class Transcode:
                                 if self.track_start is None:
                                     self.track_start = time.monotonic()
                             elapsed = seconds - first_pts
-                            deadline = self.track_start + elapsed - STREAM_BUFFER_SECONDS
+                            deadline = (
+                                self.track_start + elapsed - STREAM_BUFFER_SECONDS
+                            )
                             if self.stopped.wait(max(0, deadline - time.monotonic())):
                                 return
-                            self.duration = elapsed + float(packet.duration * packet.time_base)
+                            self.duration = elapsed + float(
+                                packet.duration * packet.time_base
+                            )
                         output.mux(packet)
 
                 for decoded_frame in chain((first,), decoded):
@@ -341,7 +347,9 @@ def reject_external_input(_url, _flags, _options):
 
 def lossless_codec(audio):
     codec = audio.codec_context.codec
-    return codec is not None and (codec.lossless or codec.canonical_name.startswith("dsd_"))
+    return codec is not None and (
+        codec.lossless or codec.canonical_name.startswith("dsd_")
+    )
 
 
 def read_track_metadata(path, source, track, frame):
@@ -352,7 +360,9 @@ def read_track_metadata(path, source, track, frame):
         "container": {
             "format": source.format.name,
             "description": source.format.long_name,
-            "duration_seconds": duration / av.time_base if duration is not None else None,
+            "duration_seconds": (
+                duration / av.time_base if duration is not None else None
+            ),
             "bit_rate_bps": source.bit_rate or None,
             "tags": dict(source.metadata),
         },
@@ -797,7 +807,9 @@ def create_app(volume, settings=Settings(), playlist=None):
                 )
             selected_groups = groups
             if selected_groups is None:
-                selected_groups = random.sample(folders, len(folders)) if key is None else ((key,),)
+                selected_groups = (
+                    random.sample(folders, len(folders)) if key is None else ((key,),)
+                )
             broadcast = Broadcast(key, volume, selected_groups, settings)
             active[key] = broadcast
             idle.clear()
@@ -816,7 +828,11 @@ def create_app(volume, settings=Settings(), playlist=None):
         return FileResponse(index, headers={"Cache-Control": "no-cache"})
 
     if (PLAYER_DIR / "assets").is_dir():
-        app.mount("/assets", StaticFiles(directory=PLAYER_DIR / "assets"), name="player-assets")
+        app.mount(
+            "/assets",
+            StaticFiles(directory=PLAYER_DIR / "assets"),
+            name="player-assets",
+        )
 
     @app.get("/favicon.svg", include_in_schema=False)
     async def favicon():
@@ -878,7 +894,9 @@ def create_app(volume, settings=Settings(), playlist=None):
                 refreshed_folders = await load_playlist(volume, playlist)
             except Exception as exc:
                 LOG.warning("Could not refresh the Modal playlist: %s", exc)
-                raise HTTPException(502, "Could not refresh the Modal playlist") from exc
+                raise HTTPException(
+                    502, "Could not refresh the Modal playlist"
+                ) from exc
             folders = refreshed_folders
             tracks = list(dict.fromkeys(chain.from_iterable(folders)))
             playlist_response = JSONResponse(
