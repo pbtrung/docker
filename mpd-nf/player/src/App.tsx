@@ -1,19 +1,5 @@
-import {
-  FileAudio,
-  Radio,
-  Shuffle,
-  Square,
-  Play,
-  Volume2,
-  VolumeX,
-} from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-} from "react";
+import { Radio, Shuffle, Square, Play, Volume2, VolumeX } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   fileFromRoute,
   fileRoute,
@@ -28,15 +14,6 @@ const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 
 type Playback =
   "idle" | "connecting" | "playing" | "buffering" | "ended" | "error";
-const playbackLabel: Record<Playback, string> = {
-  idle: "Ready to play",
-  connecting: "Connecting",
-  playing: "Playing live",
-  buffering: "Buffering",
-  ended: "Broadcast ended",
-  error: "Playback unavailable",
-};
-
 export function App() {
   const [path, setPath] = useState(() =>
     fileFromRoute(window.location.pathname),
@@ -56,9 +33,8 @@ export function App() {
       ([key, value]) => [key.toLowerCase(), value],
     ),
   );
-  const [file, setFile] = useState(path ?? "");
   const [playback, setPlayback] = useState<Playback>("idle");
-  const [volume, setVolume] = useState(0.8);
+  const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [mediaDuration, setMediaDuration] = useState<number | null>(null);
@@ -106,7 +82,6 @@ export function App() {
       stop();
       const selected = fileFromRoute(window.location.pathname);
       setPath(selected);
-      setFile(selected ?? "");
     }
     window.addEventListener("popstate", navigateBack);
     return () => window.removeEventListener("popstate", navigateBack);
@@ -151,13 +126,7 @@ export function App() {
     if (url !== window.location.pathname)
       window.history.pushState(null, "", url);
     setPath(selectedPath);
-    setFile(selectedPath ?? "");
     void startAudio(selectedPath, switching);
-  }
-
-  function openFile(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (file.trim()) selectTrack(file);
   }
 
   return (
@@ -187,8 +156,8 @@ export function App() {
           <h1 id="track-title" title={title}>
             {title}
           </h1>
-          <p className="track-description" title={description}>
-            {description}
+          <p className="track-description" title={path ?? description}>
+            {path ?? description}
           </p>
           <audio
             ref={audio}
@@ -244,9 +213,15 @@ export function App() {
               )}
               {active ? "Stop" : "Play"}
             </button>
-            <span className="playback-state" role="status">
-              {playbackLabel[playback]}
-            </span>
+            <button
+              className="shuffle-button"
+              type="button"
+              aria-label="Shuffle playlist"
+              title="Play a random playlist folder"
+              onClick={() => selectTrack(null)}
+            >
+              <Shuffle size={19} />
+            </button>
             <div className="volume">
               <button
                 type="button"
@@ -264,6 +239,7 @@ export function App() {
               </button>
               <input
                 type="range"
+                className="volume-slider"
                 min="0"
                 max="1"
                 step="0.01"
@@ -285,40 +261,26 @@ export function App() {
             <span>Ogg Opus</span>
             {track && (
               <span>
-                {track.audio.codec.toUpperCase()} source ·{" "}
+                {track.audio.codec.toUpperCase()} ·{" "}
                 {number.format(track.audio.sample_rate_hz / 1000)} kHz ·{" "}
                 {track.audio.channels} ch
               </span>
             )}
+            <span className="playback-state" role="status">
+              {playback === "error"
+                ? "Playback unavailable"
+                : playback === "buffering"
+                  ? "Buffering"
+                  : playback === "connecting"
+                    ? "Connecting"
+                    : playback === "ended"
+                      ? "Broadcast ended"
+                      : live
+                        ? "Playing live"
+                        : "Ready to play"}
+            </span>
             {metadataAvailable === false && <span>Metadata unavailable</span>}
           </div>
-        </section>
-        <section className="panel station" aria-labelledby="source-title">
-          <h2 id="source-title">
-            <FileAudio size={19} /> Choose a source
-          </h2>
-          <button
-            type="button"
-            className="random-link"
-            onClick={() => selectTrack(null)}
-            aria-current={path === null ? "page" : undefined}
-          >
-            <Shuffle size={18} /> Random playlist
-          </button>
-          <form onSubmit={openFile}>
-            <label htmlFor="modal-file">Modal file path</label>
-            <input
-              id="modal-file"
-              className="form-control"
-              value={file}
-              onChange={(event) => setFile(event.target.value)}
-              placeholder="Artist/Album/Track.flac"
-              required
-            />
-            <button className="open-button" type="submit">
-              Play file
-            </button>
-          </form>
         </section>
         <Playlist currentPath={path} onPlay={selectTrack} />
         <Stats sample={sample} available={metricsAvailable} />
