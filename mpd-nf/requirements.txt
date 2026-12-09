@@ -1,0 +1,6 @@
+--no-binary=av
+modal==1.7.0
+fastapi
+uvicorn
+anyio
+av
