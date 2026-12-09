@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  addSample,
+  sampleMetrics,
   fileFromRoute,
   fileRoute,
   trackForPage,
@@ -13,27 +13,35 @@ const metrics: Metrics = {
   active_clients: 1,
   active_streams: 1,
   uptime_seconds: 10,
+  completed_requests: 0,
+  downloaded_bytes: 1600,
+  encoded_bytes: 1000,
+  peak_rss_bytes: 2048,
+  cpu_seconds: 1,
+  streams: [],
 };
 
-describe("telemetry history", () => {
+describe("telemetry samples", () => {
   it("derives the outgoing rate from elapsed time and bytes sent", () => {
-    const first = addSample([], metrics, 0);
-    const second = addSample(first, { ...metrics, sent_bytes: 3000 }, 5_000);
-    expect(first[0].bytesPerSecond).toBeNull();
-    expect(second[1].bytesPerSecond).toBe(400);
+    const first = sampleMetrics(null, metrics, 0);
+    const second = sampleMetrics(
+      first,
+      { ...metrics, sent_bytes: 3000 },
+      5_000,
+    );
+    expect(first.bytesPerSecond).toBeNull();
+    expect(second.bytesPerSecond).toBe(400);
   });
 
-  it("leaves gaps after restarts or missed polls and drops old samples", () => {
-    const first = addSample([], metrics, 0);
-    const restart = addSample(
+  it("omits the rate after restarts or missed polls", () => {
+    const first = sampleMetrics(null, metrics, 0);
+    const restart = sampleMetrics(
       first,
       { ...metrics, uptime_seconds: 2, sent_bytes: 40 },
       5_000,
     );
-    expect(restart.at(-1)?.bytesPerSecond).toBeNull();
-    const later = addSample(restart, metrics, 300_000);
-    expect(later.at(-1)?.bytesPerSecond).toBeNull();
-    expect(later.map(({ at }) => at)).toEqual([5_000, 300_000]);
+    expect(restart.bytesPerSecond).toBeNull();
+    expect(sampleMetrics(restart, metrics, 20_000).bytesPerSecond).toBeNull();
   });
 });
 

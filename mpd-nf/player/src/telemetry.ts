@@ -19,6 +19,18 @@ export type Metrics = {
   active_clients: number;
   active_streams: number;
   uptime_seconds: number;
+  completed_requests: number;
+  downloaded_bytes: number;
+  encoded_bytes: number;
+  peak_rss_bytes: number;
+  cpu_seconds: number;
+  streams: {
+    encoded_bytes_per_second: number;
+    first_byte_ms: number | null;
+    pending_pages: number;
+    shared_buffer_pages: number;
+    shared_buffer_bytes: number;
+  }[];
 };
 
 export type Sample = {
@@ -28,14 +40,12 @@ export type Sample = {
 };
 
 export const POLL_MS = 5_000;
-export const HISTORY_MS = 5 * 60_000;
 
-export function addSample(
-  history: Sample[],
+export function sampleMetrics(
+  previous: Sample | null,
   metrics: Metrics,
   at: number,
-): Sample[] {
-  const previous = history.at(-1);
+): Sample {
   const elapsed = previous ? (at - previous.at) / 1000 : 0;
   const bytesPerSecond =
     previous &&
@@ -45,10 +55,7 @@ export function addSample(
     metrics.sent_bytes >= previous.metrics.sent_bytes
       ? (metrics.sent_bytes - previous.metrics.sent_bytes) / elapsed
       : null;
-  return [
-    ...history.filter((sample) => sample.at > at - HISTORY_MS),
-    { at, metrics, bytesPerSecond },
-  ];
+  return { at, metrics, bytesPerSecond };
 }
 
 export function trackForPage(metadata: Metadata | null, path: string | null) {

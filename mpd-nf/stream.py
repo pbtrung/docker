@@ -720,6 +720,7 @@ def create_app(volume, settings=Settings(), playlist=None):
     active = {}
     clients = 0
     folders = ()
+    playlist_response = JSONResponse({"tracks": []})
     started = time.monotonic()
     idle = asyncio.Event()
     idle.set()
@@ -732,10 +733,12 @@ def create_app(volume, settings=Settings(), playlist=None):
 
     @asynccontextmanager
     async def lifespan(_app):
-        nonlocal folders
+        nonlocal folders, playlist_response
         if playlist is not None:
             try:
                 folders = await load_playlist(volume, playlist)
+                tracks = list(dict.fromkeys(chain.from_iterable(folders)))
+                playlist_response = JSONResponse({"tracks": tracks})
             except Exception as exc:
                 raise RuntimeError(f"Could not load the Modal playlist: {exc}") from exc
         yield
@@ -823,6 +826,10 @@ def create_app(volume, settings=Settings(), playlist=None):
             },
             headers={"Cache-Control": "no-store"},
         )
+
+    @app.get("/playlist")
+    async def list_playlist():
+        return playlist_response
 
     if settings.metrics:
 

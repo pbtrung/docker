@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  addSample,
+  sampleMetrics,
   POLL_MS,
   type Metadata,
   type Metrics,
@@ -15,7 +15,7 @@ async function read<T>(endpoint: string, signal: AbortSignal): Promise<T> {
 
 export function useTelemetry() {
   const [metadata, setMetadata] = useState<Metadata | null>(null);
-  const [history, setHistory] = useState<Sample[]>([]);
+  const [sample, setSample] = useState<Sample | null>(null);
   const [metadataAvailable, setMetadataAvailable] = useState<boolean | null>(
     null,
   );
@@ -45,7 +45,7 @@ export function useTelemetry() {
         (value) => {
           if (controller.signal.aborted) return;
           const at = Date.now();
-          setHistory((samples) => addSample(samples, value, at));
+          setSample((previous) => sampleMetrics(previous, value, at));
           setMetricsAvailable(true);
         },
         () => {
@@ -63,5 +63,5 @@ export function useTelemetry() {
     };
   }, []);
 
-  return { metadata, history, metadataAvailable, metricsAvailable };
+  return { metadata, sample, metadataAvailable, metricsAvailable };
 }
