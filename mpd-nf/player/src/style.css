@@ -221,51 +221,6 @@ h2 {
   padding: 11px 12px;
   border-radius: 0 9px 9px 0;
 }
-.volume-slider {
-  position: absolute;
-  z-index: 2;
-  bottom: 38px;
-  left: 50%;
-  width: 118px;
-  height: 32px;
-  padding: 8px;
-  transform: translateX(-50%) rotate(-90deg);
-  transform-origin: center;
-  background: #211b17;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  accent-color: var(--amber);
-  box-shadow: 0 8px 22px #0008;
-  cursor: pointer;
-}
-.volume-slider::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 999px;
-  background: linear-gradient(to right, var(--amber), #665345);
-}
-.volume-slider::-webkit-slider-thumb {
-  width: 14px;
-  height: 14px;
-  margin-top: -5px;
-  border: 2px solid #211b17;
-  border-radius: 50%;
-  background: var(--amber);
-  box-shadow: 0 0 0 1px var(--amber);
-  -webkit-appearance: none;
-}
-.volume-slider::-moz-range-track {
-  height: 4px;
-  border-radius: 999px;
-  background: linear-gradient(to right, var(--amber), #665345);
-}
-.volume-slider::-moz-range-thumb {
-  width: 10px;
-  height: 10px;
-  border: 2px solid #211b17;
-  border-radius: 50%;
-  background: var(--amber);
-  box-shadow: 0 0 0 1px var(--amber);
-}
 .format-line {
   display: flex;
   justify-content: center;
@@ -326,13 +281,11 @@ h2 {
   .playlist {
     display: flex;
     flex-direction: column;
-    height: 100%;
     padding: 14px 24px 8px;
   }
   .playlist-scroll {
-    flex: 1 1 auto;
-    min-height: min(426px, 55vh);
-    height: auto;
+    flex: 0 0 min(426px, 55vh);
+    height: min(426px, 55vh);
   }
 }
 .playlist-rows {

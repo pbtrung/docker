@@ -807,6 +807,13 @@ def create_app(volume, settings=Settings(), playlist=None):
     if (PLAYER_DIR / "assets").is_dir():
         app.mount("/assets", StaticFiles(directory=PLAYER_DIR / "assets"), name="player-assets")
 
+    @app.get("/favicon.svg", include_in_schema=False)
+    async def favicon():
+        icon = PLAYER_DIR / "favicon.svg"
+        if not icon.is_file():
+            raise HTTPException(404, "Player favicon is unavailable")
+        return FileResponse(icon, media_type="image/svg+xml")
+
     @app.get("/")
     async def play_playlist():
         return player()
