@@ -189,7 +189,11 @@ export function App() {
           <h1 id="track-title" title={title}>
             {title}
           </h1>
-          <p className="track-description" title={path ?? description}>
+          <p
+            className="track-description"
+            title={path ?? description}
+            tabIndex={0}
+          >
             {path ?? description}
           </p>
           <audio

@@ -107,13 +107,34 @@ h2 {
 }
 
 .track-description {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  position: relative;
+  white-space: nowrap;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
   line-height: 1.4;
-  max-height: 2.8em;
+  max-height: 1.4em;
+}
+.track-description:hover,
+.track-description:focus-visible {
+  overflow: visible;
+}
+.track-description:hover::after,
+.track-description:focus-visible::after {
+  content: attr(title);
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 5px);
+  left: 0;
+  width: max-content;
+  max-width: min(100%, 720px);
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #211b17;
+  box-shadow: 0 8px 22px #0008;
+  color: var(--ink);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .track-description {
@@ -221,6 +242,17 @@ h2 {
   padding: 11px 12px;
   border-radius: 0 9px 9px 0;
 }
+.volume-slider {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  width: 16px;
+  height: 118px;
+  transform: translateX(-50%);
+  writing-mode: vertical-lr;
+  direction: rtl;
+}
 .format-line {
   display: flex;
   justify-content: center;
@@ -281,11 +313,13 @@ h2 {
   .playlist {
     display: flex;
     flex-direction: column;
+    height: 100%;
     padding: 14px 24px 8px;
   }
   .playlist-scroll {
-    flex: 0 0 min(426px, 55vh);
-    height: min(426px, 55vh);
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
   }
 }
 .playlist-rows {
