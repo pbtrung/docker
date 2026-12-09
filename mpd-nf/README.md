@@ -28,7 +28,7 @@ Open `/stream` with a player that supports HTTP Basic authentication and Ogg Opu
 | `/metadata` | JSON metadata for the current track |
 | `/metrics` | JSON process and streaming metrics |
 
-One broadcast runs at a time. Requests to start another file receive HTTP `503` until a slot is available. The server streams files from Modal and does not need a persistent volume. Restart the service to load changes to the M3U.
+The service supports up to 5 concurrent broadcasts and 20 concurrent listeners total. Starting a new broadcast or joining an existing one returns HTTP `503` when the required slot is unavailable. The server streams files from Modal and does not need a persistent volume. Restart the service to load changes to the M3U.
 
 ## Health checks
 
