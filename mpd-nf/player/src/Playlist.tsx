@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ListMusic, Play, Search } from "lucide-react";
+import { Play, RefreshCw, Search } from "lucide-react";
 
 const ROW_HEIGHT = 52;
 
@@ -20,9 +20,29 @@ export function Playlist({
 }) {
   const [tracks, setTracks] = useState<string[] | null>(null);
   const [error, setError] = useState(false);
+  const [refreshError, setRefreshError] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [query, setQuery] = useState("");
   const search = useDeferredValue(query).trim().toLowerCase();
   const scroll = useRef<HTMLDivElement>(null);
+
+  async function refreshPlaylist() {
+    setRefreshing(true);
+    setRefreshError(false);
+    try {
+      const response = await fetch("/playlist/refresh", { method: "POST" });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const data: { tracks: string[] } = await response.json();
+      setTracks(data.tracks);
+      setError(false);
+      if (scroll.current) scroll.current.scrollTop = 0;
+    } catch {
+      setRefreshError(true);
+      if (tracks === null) setError(true);
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -75,7 +95,21 @@ export function Playlist({
   return (
     <section className="panel playlist" aria-labelledby="playlist-title">
       <h2 id="playlist-title">
-        <ListMusic size={19} /> Playlist
+        <button
+          className="playlist-refresh"
+          type="button"
+          aria-label="Refresh playlist from Modal"
+          title="Refresh playlist from Modal"
+          disabled={refreshing}
+          onClick={() => void refreshPlaylist()}
+        >
+          <RefreshCw
+            size={19}
+            aria-hidden="true"
+            className={refreshing ? "playlist-refreshing" : undefined}
+          />
+        </button>
+        Playlist
       </h2>
       <label className="playlist-search">
         <Search size={17} aria-hidden="true" />
@@ -96,6 +130,7 @@ export function Playlist({
             : search
               ? `${results.length.toLocaleString()} matches`
               : `${tracks.length.toLocaleString()} tracks`}
+        {refreshError && <span> · Refresh failed</span>}
       </p>
       <div
         ref={scroll}

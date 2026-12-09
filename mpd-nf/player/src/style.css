@@ -297,6 +297,29 @@ h2 {
 .playlist-search input {
   padding-left: 35px;
 }
+.playlist-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--amber);
+  cursor: pointer;
+}
+.playlist-refresh:disabled {
+  opacity: 0.7;
+}
+.playlist-refreshing {
+  animation: playlist-refresh-spin 0.9s linear infinite;
+}
+@keyframes playlist-refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .playlist-count,
 .stats-update {
   color: var(--muted);
@@ -318,12 +341,13 @@ h2 {
   .playlist {
     display: flex;
     flex-direction: column;
-    height: 100%;
+    min-height: 0;
     padding: 14px 24px 8px;
   }
   .playlist-scroll {
-    flex: 0 0 min(426px, 55vh);
-    height: min(426px, 55vh);
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto;
   }
 }
 .playlist-rows {

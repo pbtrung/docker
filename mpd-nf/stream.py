@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import codecs
+from collections import deque
 import logging
 import os
 import posixpath
@@ -403,7 +404,8 @@ class Broadcast:
     def __init__(self, key, volume, folders, settings):
         self.key = key
         self.volume = volume
-        self.folders = folders
+        self.pending_tracks = deque(chain.from_iterable(folders))
+        self.current_path = None
         self.settings = settings
         self.started = time.monotonic()
         self.first_byte = None
@@ -440,6 +442,13 @@ class Broadcast:
         ):
             self.buffered_bytes -= len(self.pages.pop(self.oldest))
             self.oldest += 1
+
+    def refresh_playlist(self, tracks):
+        if self.closing or self.finished:
+            return
+        if self.current_path in tracks:
+            tracks = tracks[tracks.index(self.current_path) + 1 :]
+        self.pending_tracks = deque(tracks)
 
     async def play_track(self, path):
         stream = self.transcode = Transcode(
@@ -487,23 +496,24 @@ class Broadcast:
     async def run(self):
         self.running = True
         try:
-            for tracks in self.folders:
-                for path in tracks:
-                    if self.closing:
-                        return
-                    before = self.next_page
-                    try:
-                        await self.play_track(path)
-                        if self.next_page == before:
-                            raise StreamError(422, "File contained no playable audio")
-                    except StreamError as exc:
-                        if (
-                            self.key is not None
-                            or exc.status not in (404, 415, 422)
-                            or self.next_page != before
-                        ):
-                            raise
-                        LOG.warning("Skipping an unplayable playlist entry: %s", exc)
+            while self.pending_tracks:
+                if self.closing:
+                    return
+                path = self.pending_tracks.popleft()
+                self.current_path = path
+                before = self.next_page
+                try:
+                    await self.play_track(path)
+                    if self.next_page == before:
+                        raise StreamError(422, "File contained no playable audio")
+                except StreamError as exc:
+                    if (
+                        self.key is not None
+                        or exc.status not in (404, 415, 422)
+                        or self.next_page != before
+                    ):
+                        raise
+                    LOG.warning("Skipping an unplayable playlist entry: %s", exc)
             if not self.next_page:
                 self.error = (422, "Playlist contained no playable audio")
         except StreamError as exc:
@@ -723,7 +733,10 @@ def create_app(volume, settings=Settings(), playlist=None):
     active = {}
     clients = 0
     folders = ()
-    playlist_response = JSONResponse({"tracks": []})
+    playlist_response = JSONResponse(
+        {"tracks": []}, headers={"Cache-Control": "no-store"}
+    )
+    playlist_refresh_lock = asyncio.Lock()
     started = time.monotonic()
     idle = asyncio.Event()
     idle.set()
@@ -741,7 +754,9 @@ def create_app(volume, settings=Settings(), playlist=None):
             try:
                 folders = await load_playlist(volume, playlist)
                 tracks = list(dict.fromkeys(chain.from_iterable(folders)))
-                playlist_response = JSONResponse({"tracks": tracks})
+                playlist_response = JSONResponse(
+                    {"tracks": tracks}, headers={"Cache-Control": "no-store"}
+                )
             except Exception as exc:
                 raise RuntimeError(f"Could not load the Modal playlist: {exc}") from exc
         yield
@@ -782,11 +797,7 @@ def create_app(volume, settings=Settings(), playlist=None):
                 )
             selected_groups = groups
             if selected_groups is None:
-                selected_groups = (
-                    random.sample(folders, len(folders))
-                    if key is None
-                    else ((key,),)
-                )
+                selected_groups = random.sample(folders, len(folders)) if key is None else ((key,),)
             broadcast = Broadcast(key, volume, selected_groups, settings)
             active[key] = broadcast
             idle.clear()
@@ -856,6 +867,26 @@ def create_app(volume, settings=Settings(), playlist=None):
     @app.get("/playlist")
     async def list_playlist():
         return playlist_response
+
+    @app.post("/playlist/refresh")
+    async def refresh_playlist():
+        nonlocal folders, playlist_response
+        if playlist is None:
+            raise HTTPException(503, "No Modal playlist is configured")
+        async with playlist_refresh_lock:
+            try:
+                refreshed_folders = await load_playlist(volume, playlist)
+            except Exception as exc:
+                LOG.warning("Could not refresh the Modal playlist: %s", exc)
+                raise HTTPException(502, "Could not refresh the Modal playlist") from exc
+            folders = refreshed_folders
+            tracks = list(dict.fromkeys(chain.from_iterable(folders)))
+            playlist_response = JSONResponse(
+                {"tracks": tracks}, headers={"Cache-Control": "no-store"}
+            )
+            for broadcast in active.values():
+                broadcast.refresh_playlist(tracks)
+            return playlist_response
 
     if settings.metrics:
 
