@@ -195,21 +195,19 @@ h2 {
   align-items: center;
   justify-content: center;
 }
-.volume button {
-  background: transparent;
-  color: var(--ink);
-  padding: 5px;
+.volume-button {
+  padding: 11px 12px;
+  border-radius: 0 9px 9px 0;
 }
 .volume-slider {
   position: absolute;
   z-index: 2;
-  bottom: 38px;
-  left: 50%;
-  width: 118px;
-  height: 32px;
-  padding: 8px;
-  transform: translateX(-50%) rotate(-90deg);
-  transform-origin: center;
+  left: calc(100% + 8px);
+  top: 50%;
+  width: 132px;
+  height: 38px;
+  padding: 8px 10px;
+  transform: translateY(-50%);
   background: #211b17;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -303,13 +301,12 @@ h2 {
   .playlist {
     display: flex;
     flex-direction: column;
-    height: 100%;
-    padding-bottom: 10px;
+    align-self: start;
+    padding: 14px 24px 8px;
   }
   .playlist-scroll {
-    flex: 1 1 auto;
-    min-height: min(426px, 55vh);
-    height: auto;
+    flex: 0 0 min(426px, 55vh);
+    height: min(426px, 55vh);
   }
 }
 .playlist-rows {

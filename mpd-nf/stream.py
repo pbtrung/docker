@@ -768,7 +768,7 @@ def create_app(volume, settings=Settings(), playlist=None):
         if settings.metrics:
             LOG.info("Broadcast released %s", broadcast.metrics(time.monotonic()))
 
-    def join(key):
+    def join(key, groups=None):
         nonlocal clients
         if clients >= settings.max_clients:
             raise HTTPException(
@@ -780,8 +780,14 @@ def create_app(volume, settings=Settings(), playlist=None):
                 raise HTTPException(
                     503, "All stream slots are in use", headers={"Retry-After": "1"}
                 )
-            groups = random.sample(folders, len(folders)) if key is None else ((key,),)
-            broadcast = Broadcast(key, volume, groups, settings)
+            selected_groups = groups
+            if selected_groups is None:
+                selected_groups = (
+                    random.sample(folders, len(folders))
+                    if key is None
+                    else ((key,),)
+                )
+            broadcast = Broadcast(key, volume, selected_groups, settings)
             active[key] = broadcast
             idle.clear()
         elif broadcast.finished or broadcast.closing:
@@ -806,9 +812,17 @@ def create_app(volume, settings=Settings(), playlist=None):
         return player()
 
     @app.get("/stream")
-    async def stream_playlist():
+    async def stream_playlist(track: str | None = None):
         if not folders:
             raise HTTPException(404, "No playlist configured")
+        if track is not None:
+            ordered_tracks = list(chain.from_iterable(folders))
+            try:
+                start = ordered_tracks.index(track)
+            except ValueError as exc:
+                raise HTTPException(404, "Track is not in the playlist") from exc
+            selected_groups = tuple((path,) for path in ordered_tracks[start:])
+            return join(track, selected_groups)
         return join(None)
 
     @app.get("/path={filename:path}")

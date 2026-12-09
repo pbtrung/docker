@@ -101,7 +101,10 @@ export function App() {
     const element = audio.current;
     if (!element) return;
     const request = ++playbackRequest.current;
-    const url = selectedPath === null ? "/stream" : fileRoute(selectedPath);
+    const url =
+      selectedPath === null
+        ? "/stream"
+        : `/stream?track=${encodeURIComponent(selectedPath)}`;
     setElapsed(0);
     setMediaDuration(null);
     setPlayback("connecting");
@@ -279,44 +282,45 @@ export function App() {
               >
                 <Shuffle size={19} />
               </button>
-            </div>
-            <div className="volume">
-              <button
-                type="button"
-                aria-label={muted ? "Unmute and show volume" : "Show volume"}
-                aria-expanded={showVolume}
-                aria-controls="volume-slider"
-                onClick={() => {
-                  setShowVolume(!showVolume);
-                }}
-              >
-                {muted || volume === 0 ? (
-                  <VolumeX size={20} />
-                ) : (
-                  <Volume2 size={20} />
-                )}
-              </button>
-              {showVolume && (
-                <input
-                  type="range"
-                  className="volume-slider"
-                  id="volume-slider"
-                  min="0"
-                  max="1"
-                  step="0.01"
-                  value={muted ? 0 : volume}
-                  aria-label="Volume"
-                  onChange={(event) => {
-                    const value = Number(event.target.value);
-                    if (audio.current) {
-                      audio.current.volume = value;
-                      audio.current.muted = false;
-                    }
-                    setMuted(false);
-                    setVolume(value);
+              <div className="volume">
+                <button
+                  className="play-button volume-button"
+                  type="button"
+                  aria-label={muted ? "Unmute and show volume" : "Show volume"}
+                  aria-expanded={showVolume}
+                  aria-controls="volume-slider"
+                  onClick={() => {
+                    setShowVolume(!showVolume);
                   }}
-                />
-              )}
+                >
+                  {muted || volume === 0 ? (
+                    <VolumeX size={19} />
+                  ) : (
+                    <Volume2 size={19} />
+                  )}
+                </button>
+                {showVolume && (
+                  <input
+                    type="range"
+                    className="volume-slider"
+                    id="volume-slider"
+                    min="0"
+                    max="1"
+                    step="0.01"
+                    value={muted ? 0 : volume}
+                    aria-label="Volume"
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (audio.current) {
+                        audio.current.volume = value;
+                        audio.current.muted = false;
+                      }
+                      setMuted(false);
+                      setVolume(value);
+                    }}
+                  />
+                )}
+              </div>
             </div>
           </div>
           <div className="format-line">
