@@ -242,6 +242,11 @@ h2 {
   padding: 11px 12px;
   border-radius: 0 9px 9px 0;
 }
+.volume-button:hover,
+.volume-button:active {
+  background: var(--amber);
+  color: #24150a;
+}
 .volume-slider {
   position: absolute;
   z-index: 2;
@@ -317,9 +322,8 @@ h2 {
     padding: 14px 24px 8px;
   }
   .playlist-scroll {
-    flex: 1 1 auto;
-    min-height: 0;
-    height: auto;
+    flex: 0 0 min(426px, 55vh);
+    height: min(426px, 55vh);
   }
 }
 .playlist-rows {
