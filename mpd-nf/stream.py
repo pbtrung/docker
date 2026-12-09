@@ -108,10 +108,10 @@ class VolumeReader:
         self.runner.run(self.chunks.aclose())
 
 
-def audio_filters(frame, layout):
+def audio_filters(frame, layout, *, regenerate_pts=False):
     graph = av.filter.Graph()
     graph.threads = 1
-    graph.link_nodes(
+    filters = [
         graph.add_abuffer(
             sample_rate=frame.sample_rate,
             format=frame.format.name,
@@ -122,8 +122,11 @@ def audio_filters(frame, layout):
         graph.add("dynaudnorm", "f=500:g=31:p=0.95:m=8:r=0.22:s=25.0"),
         graph.add("aformat", f"sample_fmts=flt:channel_layouts={layout}"),
         graph.add("asetnsamples", "n=960:p=0"),
-        graph.add("abuffersink"),
-    )
+    ]
+    if regenerate_pts:
+        # APE can decode several audio frames from one packet timestamp.
+        filters.append(graph.add("asetpts", "N/SR/TB"))
+    graph.link_nodes(*filters, graph.add("abuffersink"))
     graph.configure()
     return graph
 
@@ -241,7 +244,9 @@ class Transcode:
             self.track_metadata = read_track_metadata(self.path, source, track, first)
             channels = len(first.layout.channels)
             layout = "mono" if channels == 1 else "stereo"
-            graph = audio_filters(first, layout)
+            graph = audio_filters(
+                first, layout, regenerate_pts=track.codec_context.name == "ape"
+            )
             with av.open(
                 OggWriter(self),
                 mode="w",
