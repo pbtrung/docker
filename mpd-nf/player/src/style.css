@@ -129,6 +129,23 @@ h2 {
   height: 8px;
   accent-color: var(--amber);
 }
+.progress-placeholder {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #ffffff12;
+}
+.progress-placeholder span {
+  display: block;
+  width: 24%;
+  height: 100%;
+  margin: 0 auto;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ffb16a22, #ffb16a75, #ffb16a22);
+}
+.file-progress-placeholder .playback-times {
+  color: #90877e;
+}
 .playback-times {
   display: flex;
   justify-content: space-between;
@@ -141,6 +158,7 @@ h2 {
 .controls {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 13px;
   margin-top: auto;
   flex-wrap: wrap;
@@ -175,6 +193,10 @@ h2 {
 .playback-group .play-button:last-child {
   border-radius: 0 9px 9px 0;
 }
+.playback-group > .play-button:not(:first-child),
+.playback-group > .volume {
+  border-left: 1px solid #24150a55;
+}
 .playback-group .skip-button {
   padding: 11px 12px;
 }
@@ -202,12 +224,13 @@ h2 {
 .volume-slider {
   position: absolute;
   z-index: 2;
-  left: calc(100% + 8px);
-  top: 50%;
-  width: 132px;
-  height: 38px;
-  padding: 8px 10px;
-  transform: translateY(-50%);
+  bottom: 38px;
+  left: 50%;
+  width: 118px;
+  height: 32px;
+  padding: 8px;
+  transform: translateX(-50%) rotate(-90deg);
+  transform-origin: center;
   background: #211b17;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -245,6 +268,7 @@ h2 {
 }
 .format-line {
   display: flex;
+  justify-content: center;
   flex-wrap: wrap;
   gap: 8px 14px;
   border-top: 1px solid #ffffff20;
@@ -252,6 +276,7 @@ h2 {
   margin-top: 19px;
   font-size: 0.78rem;
   align-items: center;
+  text-align: center;
 }
 .playlist-search input {
   background: #151412;
@@ -301,12 +326,13 @@ h2 {
   .playlist {
     display: flex;
     flex-direction: column;
-    align-self: start;
+    height: 100%;
     padding: 14px 24px 8px;
   }
   .playlist-scroll {
-    flex: 0 0 min(426px, 55vh);
-    height: min(426px, 55vh);
+    flex: 1 1 auto;
+    min-height: min(426px, 55vh);
+    height: auto;
   }
 }
 .playlist-rows {

@@ -53,6 +53,7 @@ export function App() {
   const metrics = sample?.metrics;
   const live = playback === "playing";
   const active = live || playback === "connecting" || playback === "buffering";
+  const showProgress = Boolean(track || active || playback === "ended");
   const duration =
     [
       track?.audio.duration_seconds,
@@ -213,8 +214,10 @@ export function App() {
               if (playback === "playing") setPlayback("error");
             }}
           />
-          {track && (
-            <div className="file-progress">
+          <div
+            className={`file-progress${showProgress ? "" : " file-progress-placeholder"}`}
+          >
+            {showProgress ? (
               <progress
                 aria-label="File playback progress"
                 aria-valuetext={`${formatPlaybackTime(progress)} of ${duration === null ? "unknown duration" : formatPlaybackTime(duration)}`}
@@ -227,12 +230,22 @@ export function App() {
                 }
                 max={duration ?? 1}
               />
-              <div className="playback-times">
-                <span>{formatPlaybackTime(progress)}</span>
-                <span>{formatPlaybackTime(duration)}</span>
+            ) : (
+              <div
+                className="progress-placeholder"
+                role="img"
+                aria-label="Progress will appear when playback starts"
+              >
+                <span />
               </div>
+            )}
+            <div className="playback-times">
+              <span>
+                {showProgress ? formatPlaybackTime(progress) : "--:--:--"}
+              </span>
+              <span>{formatPlaybackTime(duration)}</span>
             </div>
-          )}
+          </div>
           <div className="controls">
             <div
               className="btn-group playback-group"
