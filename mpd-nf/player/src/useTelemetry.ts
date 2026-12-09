@@ -5,6 +5,7 @@ import {
   type Metadata,
   type Metrics,
   type Sample,
+  type Track,
 } from "./telemetry";
 
 async function read<T>(endpoint: string, signal: AbortSignal): Promise<T> {
@@ -15,6 +16,7 @@ async function read<T>(endpoint: string, signal: AbortSignal): Promise<T> {
 
 export function useTelemetry() {
   const [metadata, setMetadata] = useState<Metadata | null>(null);
+  const [lastFileTrack, setLastFileTrack] = useState<Track | null>(null);
   const [sample, setSample] = useState<Sample | null>(null);
   const [metadataAvailable, setMetadataAvailable] = useState<boolean | null>(
     null,
@@ -34,6 +36,10 @@ export function useTelemetry() {
         (value) => {
           if (controller.signal.aborted) return;
           setMetadata(value);
+          const file = value.streams.find(
+            ({ mode, track }) => mode === "file" && track,
+          )?.track;
+          if (file) setLastFileTrack(file);
           setMetadataAvailable(true);
         },
         () => {
@@ -63,5 +69,11 @@ export function useTelemetry() {
     };
   }, []);
 
-  return { metadata, sample, metadataAvailable, metricsAvailable };
+  return {
+    metadata,
+    lastFileTrack,
+    sample,
+    metadataAvailable,
+    metricsAvailable,
+  };
 }

@@ -1,5 +1,4 @@
 import {
-  AudioLines,
   FileAudio,
   Radio,
   Shuffle,
@@ -15,7 +14,12 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { fileFromRoute, fileRoute, trackForPage } from "./telemetry";
+import {
+  fileFromRoute,
+  fileRoute,
+  formatPlaybackTime,
+  trackForPage,
+} from "./telemetry";
 import { useTelemetry } from "./useTelemetry";
 import { Playlist } from "./Playlist";
 import { Stats } from "./Stats";
@@ -37,9 +41,16 @@ export function App() {
   const [path, setPath] = useState(() =>
     fileFromRoute(window.location.pathname),
   );
-  const { metadata, sample, metadataAvailable, metricsAvailable } =
-    useTelemetry();
-  const track = trackForPage(metadata, path);
+  const {
+    metadata,
+    lastFileTrack,
+    sample,
+    metadataAvailable,
+    metricsAvailable,
+  } = useTelemetry();
+  const track =
+    trackForPage(metadata, path) ??
+    (lastFileTrack?.path === path ? lastFileTrack : null);
   const tags = Object.fromEntries(
     Object.entries({ ...track?.container.tags, ...track?.audio.tags }).map(
       ([key, value]) => [key.toLowerCase(), value],
@@ -49,11 +60,28 @@ export function App() {
   const [playback, setPlayback] = useState<Playback>("idle");
   const [volume, setVolume] = useState(0.8);
   const [muted, setMuted] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [mediaDuration, setMediaDuration] = useState<number | null>(null);
   const audio = useRef<HTMLAudioElement>(null);
   const playbackRequest = useRef(0);
   const metrics = sample?.metrics;
   const live = playback === "playing";
   const active = live || playback === "connecting" || playback === "buffering";
+  const duration =
+    [
+      track?.audio.duration_seconds,
+      track?.container.duration_seconds,
+      mediaDuration,
+    ].find(
+      (value): value is number =>
+        typeof value === "number" && Number.isFinite(value) && value > 0,
+    ) ?? null;
+  const progress =
+    duration === null
+      ? elapsed
+      : playback === "ended"
+        ? duration
+        : Math.min(elapsed, duration);
   const title =
     tags.title || (track?.path ?? path)?.split("/").at(-1) || "Random playlist";
   const description =
@@ -68,6 +96,8 @@ export function App() {
       element.removeAttribute("src");
       element.load();
     }
+    setElapsed(0);
+    setMediaDuration(null);
     setPlayback("idle");
   }, []);
 
@@ -87,6 +117,8 @@ export function App() {
     if (!element) return;
     const request = ++playbackRequest.current;
     const url = `${selectedPath === null ? "/" : fileRoute(selectedPath)}?audio=1`;
+    setElapsed(0);
+    setMediaDuration(null);
     setPlayback("connecting");
     element.src = url;
     element.volume = volume;
@@ -130,153 +162,166 @@ export function App() {
 
   return (
     <main className="container shell">
-      <header className="masthead">
-        <a href="/" className="brand">
-          <AudioLines size={22} /> Modal Audio
-        </a>
-        <span className="connection">
-          <i
-            className={
-              metricsAvailable && metrics?.active_streams ? "online" : ""
-            }
-          />
-          {metricsAvailable === false
-            ? "Metrics unavailable"
-            : metrics?.active_streams
-              ? "Broadcast active"
-              : "Broadcast idle"}
-        </span>
-      </header>
-      <div className="row g-3">
-        <div className="col-lg-8">
-          <section className="panel player h-100" aria-labelledby="track-title">
+      <div className="player-grid">
+        <section className="panel player" aria-labelledby="track-title">
+          <div className="broadcast-heading">
             <div className="source">
-              <Radio size={16} />{" "}
+              <Radio size={16} />
               {path === null ? "Playlist broadcast" : "File broadcast"}
             </div>
-            <h1 id="track-title" title={title}>
-              {title}
-            </h1>
-            <p className="track-description" title={description}>
-              {description}
-            </p>
-            <audio
-              ref={audio}
-              preload="none"
-              onPlaying={() => setPlayback("playing")}
-              onWaiting={() => {
-                if (audio.current?.hasAttribute("src"))
-                  setPlayback("buffering");
-              }}
-              onEnded={() => {
-                stop();
-                setPlayback("ended");
-              }}
-              onError={() => {
-                if (playback === "playing") setPlayback("error");
-              }}
-            />
-            <div className="controls">
-              <button
-                className="play-button"
-                type="button"
-                onClick={() => (active ? stop() : void startAudio(path))}
-              >
-                {active ? (
-                  <Square size={19} fill="currentColor" />
-                ) : (
-                  <Play size={19} fill="currentColor" />
-                )}
-                {active ? "Stop" : "Play"}
-              </button>
-              <span className="playback-state" role="status">
-                {playbackLabel[playback]}
-              </span>
-              <div className="volume">
-                <button
-                  type="button"
-                  aria-label={muted ? "Unmute" : "Mute"}
-                  onClick={() => {
-                    if (audio.current) audio.current.muted = !muted;
-                    setMuted(!muted);
-                  }}
-                >
-                  {muted || volume === 0 ? (
-                    <VolumeX size={20} />
-                  ) : (
-                    <Volume2 size={20} />
-                  )}
-                </button>
-                <input
-                  type="range"
-                  min="0"
-                  max="1"
-                  step="0.01"
-                  value={muted ? 0 : volume}
-                  aria-label="Volume"
-                  onChange={(event) => {
-                    const value = Number(event.target.value);
-                    if (audio.current) {
-                      audio.current.volume = value;
-                      audio.current.muted = false;
-                    }
-                    setMuted(false);
-                    setVolume(value);
-                  }}
-                />
+            <span className="connection">
+              <i
+                className={
+                  metricsAvailable && metrics?.active_streams ? "online" : ""
+                }
+              />
+              {metricsAvailable === false
+                ? "Metrics unavailable"
+                : metricsAvailable === null
+                  ? "Checking broadcast…"
+                  : metrics?.active_streams
+                    ? "Broadcast active"
+                    : "Broadcast idle"}
+            </span>
+          </div>
+          <h1 id="track-title" title={title}>
+            {title}
+          </h1>
+          <p className="track-description" title={description}>
+            {description}
+          </p>
+          <audio
+            ref={audio}
+            preload="none"
+            onPlaying={() => setPlayback("playing")}
+            onWaiting={() => {
+              if (audio.current?.hasAttribute("src")) setPlayback("buffering");
+            }}
+            onTimeUpdate={(event) => {
+              if (path !== null)
+                setElapsed(Math.floor(event.currentTarget.currentTime));
+            }}
+            onDurationChange={(event) => {
+              const value = event.currentTarget.duration;
+              if (path !== null)
+                setMediaDuration(Number.isFinite(value) ? value : null);
+            }}
+            onEnded={() => setPlayback("ended")}
+            onError={() => {
+              if (playback === "playing") setPlayback("error");
+            }}
+          />
+          {path !== null && (
+            <div className="file-progress">
+              <progress
+                aria-label="File playback progress"
+                aria-valuetext={`${formatPlaybackTime(progress)} of ${duration === null ? "unknown duration" : formatPlaybackTime(duration)}`}
+                value={
+                  duration === null
+                    ? active
+                      ? undefined
+                      : Number(playback === "ended")
+                    : progress
+                }
+                max={duration ?? 1}
+              />
+              <div className="playback-times">
+                <span>{formatPlaybackTime(progress)}</span>
+                <span>{formatPlaybackTime(duration)}</span>
               </div>
             </div>
-            <div className="format-line">
-              <span>Ogg Opus</span>
-              {track && (
-                <span>
-                  {track.audio.codec.toUpperCase()} source ·{" "}
-                  {number.format(track.audio.sample_rate_hz / 1000)} kHz ·{" "}
-                  {track.audio.channels} ch
-                </span>
-              )}
-              {metadataAvailable === false && <span>Metadata unavailable</span>}
-            </div>
-          </section>
-        </div>
-        <div className="col-lg-4">
-          <section
-            className="panel station h-100"
-            aria-labelledby="source-title"
-          >
-            <h2 id="source-title">
-              <FileAudio size={19} /> Choose a source
-            </h2>
+          )}
+          <div className="controls">
             <button
+              className="play-button"
               type="button"
-              className="random-link"
-              onClick={() => selectTrack(null)}
-              aria-current={path === null ? "page" : undefined}
+              onClick={() => (active ? stop() : void startAudio(path))}
             >
-              <Shuffle size={18} /> Random playlist
+              {active ? (
+                <Square size={19} fill="currentColor" />
+              ) : (
+                <Play size={19} fill="currentColor" />
+              )}
+              {active ? "Stop" : "Play"}
             </button>
-            <form onSubmit={openFile}>
-              <label htmlFor="modal-file">Modal file path</label>
-              <input
-                id="modal-file"
-                className="form-control"
-                value={file}
-                onChange={(event) => setFile(event.target.value)}
-                placeholder="Artist/Album/Track.flac"
-                required
-              />
-              <button className="open-button" type="submit">
-                Play file
+            <span className="playback-state" role="status">
+              {playbackLabel[playback]}
+            </span>
+            <div className="volume">
+              <button
+                type="button"
+                aria-label={muted ? "Unmute" : "Mute"}
+                onClick={() => {
+                  if (audio.current) audio.current.muted = !muted;
+                  setMuted(!muted);
+                }}
+              >
+                {muted || volume === 0 ? (
+                  <VolumeX size={20} />
+                ) : (
+                  <Volume2 size={20} />
+                )}
               </button>
-            </form>
-          </section>
-        </div>
-        <div className="col-lg-8">
-          <Playlist currentPath={path} onPlay={selectTrack} />
-        </div>
-        <div className="col-lg-4">
-          <Stats sample={sample} available={metricsAvailable} />
-        </div>
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.01"
+                value={muted ? 0 : volume}
+                aria-label="Volume"
+                onChange={(event) => {
+                  const value = Number(event.target.value);
+                  if (audio.current) {
+                    audio.current.volume = value;
+                    audio.current.muted = false;
+                  }
+                  setMuted(false);
+                  setVolume(value);
+                }}
+              />
+            </div>
+          </div>
+          <div className="format-line">
+            <span>Ogg Opus</span>
+            {track && (
+              <span>
+                {track.audio.codec.toUpperCase()} source ·{" "}
+                {number.format(track.audio.sample_rate_hz / 1000)} kHz ·{" "}
+                {track.audio.channels} ch
+              </span>
+            )}
+            {metadataAvailable === false && <span>Metadata unavailable</span>}
+          </div>
+        </section>
+        <section className="panel station" aria-labelledby="source-title">
+          <h2 id="source-title">
+            <FileAudio size={19} /> Choose a source
+          </h2>
+          <button
+            type="button"
+            className="random-link"
+            onClick={() => selectTrack(null)}
+            aria-current={path === null ? "page" : undefined}
+          >
+            <Shuffle size={18} /> Random playlist
+          </button>
+          <form onSubmit={openFile}>
+            <label htmlFor="modal-file">Modal file path</label>
+            <input
+              id="modal-file"
+              className="form-control"
+              value={file}
+              onChange={(event) => setFile(event.target.value)}
+              placeholder="Artist/Album/Track.flac"
+              required
+            />
+            <button className="open-button" type="submit">
+              Play file
+            </button>
+          </form>
+        </section>
+        <Playlist currentPath={path} onPlay={selectTrack} />
+        <Stats sample={sample} available={metricsAvailable} />
       </div>
     </main>
   );

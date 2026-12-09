@@ -21,24 +21,18 @@ body {
   max-width: 1136px;
   padding: 28px 24px 44px;
 }
-.masthead {
+.player-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.broadcast-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 27px;
+  gap: 6px 12px;
+  flex-wrap: wrap;
 }
-.brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--ink);
-  text-decoration: none;
-  font:
-    700 1.3rem "Space Grotesk Variable",
-    sans-serif;
-}
-.brand svg,
 h2 svg,
 .source svg {
   color: var(--amber);
@@ -123,6 +117,24 @@ h2 {
 .track-description {
   margin: 0 0 17px;
   font-size: 0.85rem;
+}
+.file-progress {
+  margin-bottom: 14px;
+}
+.file-progress progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  accent-color: var(--amber);
+}
+.playback-times {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
 }
 .controls {
   display: flex;
@@ -256,6 +268,19 @@ h2 {
   overflow: auto;
   border-radius: 6px;
 }
+@media (min-width: 992px) {
+  .player-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  .playlist {
+    display: flex;
+    flex-direction: column;
+  }
+  .playlist-scroll {
+    flex: 1;
+    height: 0;
+  }
+}
 .playlist-rows {
   position: relative;
   list-style: none;
@@ -348,9 +373,6 @@ h2 {
   }
   .panel {
     padding: 17px;
-  }
-  .masthead {
-    margin-bottom: 16px;
   }
   .volume {
     margin-left: 0;

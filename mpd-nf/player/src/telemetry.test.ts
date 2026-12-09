@@ -3,9 +3,16 @@ import {
   sampleMetrics,
   fileFromRoute,
   fileRoute,
+  formatPlaybackTime,
   trackForPage,
   type Metrics,
 } from "./telemetry";
+
+it("formats playback times as hours, minutes, and seconds", () => {
+  expect(formatPlaybackTime(0)).toBe("00:00:00");
+  expect(formatPlaybackTime(3723.9)).toBe("01:02:03");
+  expect(formatPlaybackTime(null)).toBe("--:--:--");
+});
 
 const metrics: Metrics = {
   rss_bytes: 1024,

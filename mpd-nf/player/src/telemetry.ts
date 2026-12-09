@@ -1,11 +1,12 @@
 export type Track = {
   path: string;
-  container: { tags: Record<string, string> };
+  container: { tags: Record<string, string>; duration_seconds?: number | null };
   audio: {
     codec: string;
     channels: number;
     sample_rate_hz: number;
     tags: Record<string, string>;
+    duration_seconds?: number | null;
   };
 };
 
@@ -40,6 +41,14 @@ export type Sample = {
 };
 
 export const POLL_MS = 5_000;
+
+export function formatPlaybackTime(seconds: number | null) {
+  if (seconds === null || !Number.isFinite(seconds)) return "--:--:--";
+  const whole = Math.max(0, Math.floor(seconds));
+  return [Math.floor(whole / 3600), Math.floor((whole % 3600) / 60), whole % 60]
+    .map((part) => String(part).padStart(2, "0"))
+    .join(":");
+}
 
 export function sampleMetrics(
   previous: Sample | null,
