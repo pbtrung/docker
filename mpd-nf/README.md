@@ -24,9 +24,9 @@ MPD stores its library database, playback state, and saved playlists under `/dat
 
 ## Play the Modal volume continuously
 
-The container starts `/usr/local/bin/fetch_data.py` automatically when both Modal runtime tokens are set. The fetcher downloads `playlist.m3u` from the Modal volume `tor` and expects one volume-relative track path per playlist entry. It shuffles groups by each track’s immediate parent directory and retains track order within each group. A leaf folder that fits in a 1 GB batch is downloaded intact. Larger folders are split between tracks, and a single file over 1 GB gets its own batch. [Modal volume downloads](https://modal.com/docs/cli/latest/volume#modal-volume-get)
+The container starts `/usr/local/bin/fetch_data.py` automatically when both Modal runtime tokens are set. The fetcher downloads `playlist.m3u` from the Modal volume `tor` and expects one volume-relative track path per playlist entry. It downloads only the listed tracks. It shuffles groups by each track’s immediate parent directory and retains track order within each group. A group that fits within 1 GB stays together in a batch. Larger groups are split between tracks, and a single file over 1 GB gets its own batch. [Modal volume downloads](https://modal.com/docs/cli/latest/volume#modal-volume-get)
 
-Put `#EXTBYT:12345678` above a track path to supply its size in bytes. The script uses that size to plan batches and verify downloads. It reads sizes from Modal for untagged tracks and for extra files included in whole-folder downloads.
+Put `#EXTBYT:12345678` above every track path to supply its size in bytes. The fetcher requires this tag and uses it to plan batches and verify downloads.
 
 **Each fetcher startup discards the local playlist and saved fetch state, stops playback, clears the MPD queue, and deletes all contents of `/data/mpd/music` and `/data/modal/cache`.** Keep any permanent music outside those directories. Startup downloads a fresh `playlist.m3u` from Modal, shuffles it, and starts at the first batch.
 

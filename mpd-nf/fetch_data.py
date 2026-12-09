@@ -14,8 +14,6 @@ import time
 import wave
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from functools import lru_cache
-from itertools import groupby
 from pathlib import Path, PurePosixPath
 from threading import Event
 
@@ -35,6 +33,7 @@ ACTIVE = Path('/data/mpd/music')
 LIMIT = 1_000_000_000
 MAX_TRACKS = 16_383  # MPD defaults to 16,384, including the end marker.
 QUEUE_CHUNK = 128
+QUEUE_VERSION_PERIOD = (1 << 31) - 2  # MPD counts from 1 through 2**31 - 2.
 RETRY_DELAY = 15
 RECOVERABLE = (OSError, subprocess.SubprocessError, MPDError, ValueError, RuntimeError)
 
@@ -104,8 +103,9 @@ def read_playlist(playlist):
             if '://' in line:
                 raise ValueError(f'Expected a path on Modal volume tor, got {line!r}')
             path = volume_path(line)
-            if size is not None or path not in tracks:
-                tracks[path] = size
+            if size is None:
+                raise ValueError(f'Missing #EXTBYT size in playlist.m3u at line {number}: {path}')
+            tracks[path] = size
             size = None
     if not tracks:
         raise ValueError('playlist.m3u contains no track paths')
@@ -121,8 +121,8 @@ def shuffle_tracks(tracks):
     return [track for folder in folders for track in folder]
 
 
-def tagged_sizes(tracks):
-    return {str(path): size for path, size in tracks.items() if size is not None}
+def playlist_sizes(tracks):
+    return {str(path): size for path, size in tracks.items()}
 
 
 def load_schedule():
@@ -133,7 +133,7 @@ def load_schedule():
     playlist.unlink(missing_ok=True)
     modal_volume('get', '/playlist.m3u', str(playlist))
     tracks = read_playlist(playlist)
-    schedule = {'tracks': shuffle_tracks(tracks), 'cursor': 0, 'sizes': tagged_sizes(tracks)}
+    schedule = {'tracks': shuffle_tracks(tracks), 'cursor': 0, 'sizes': playlist_sizes(tracks)}
     playlist.replace(PLAYLIST)
     save_json(SCHEDULE, schedule)
     return schedule
@@ -152,7 +152,6 @@ def remote(path):
     return '/' if str(path) == '.' else f'/{path}'
 
 
-@lru_cache(maxsize=32)
 def list_folder(folder, prefetch):
     rows = json.loads(modal_volume('ls', remote(folder), prefetch=prefetch))
     entries = {}
@@ -164,11 +163,9 @@ def list_folder(folder, prefetch):
     return entries
 
 
-def plan_batch(order, sizes, cursor, prefetch):
+def plan_batch(order, sizes, cursor):
     size = 0
-    batch = []
     downloads = {}
-    whole_folders = set()
     position = cursor % len(order)
     while position < len(order):
         folder = PurePosixPath(order[position]).parent
@@ -177,48 +174,26 @@ def plan_batch(order, sizes, cursor, prefetch):
             end += 1
 
         paths = [PurePosixPath(track) for track in order[position:end]]
-        tracks = {path: sizes.get(str(path)) for path in paths}
-        if any(length is None for length in tracks.values()):
-            entries = list_folder(folder, prefetch)
-            tracks = {path: entries.get(path) if length is None else length for path, length in tracks.items()}
-        available = {path: length for path, length in tracks.items() if isinstance(length, int) and length >= 0}
-
-        # Include artwork and other files when the complete leaf folder fits.
-        files = available
-        track_total = sum(available.values())
-        starts_folder = position == 0 or PurePosixPath(order[position - 1]).parent != folder
-        if (available and len(batch) + len(paths) <= MAX_TRACKS and size + track_total <= LIMIT
-                and starts_folder and folder != PurePosixPath('.')):
-            entries = list_folder(folder, prefetch)
-            if all(isinstance(length, int) and length >= 0 for length in entries.values()):
-                whole_folder = entries | available
-                if sum(whole_folder.values()) <= LIMIT:
-                    files = whole_folder
-                    if files == entries:
-                        whole_folders.add(folder)
-        total = sum(files.values())
+        track_sizes = {path: sizes[str(path)] for path in paths}
+        total = sum(track_sizes.values())
 
         if total <= LIMIT and len(paths) <= MAX_TRACKS:
-            if batch and (size + total > LIMIT or len(batch) + len(paths) > MAX_TRACKS):
+            if downloads and (size + total > LIMIT or len(downloads) + len(paths) > MAX_TRACKS):
                 break
-            batch.extend(paths)
-            downloads.update(files)
+            downloads.update(track_sizes)
             size += total
             position = end
             continue
 
         # Keep a large folder in order across batches. A file is indivisible.
-        for path in paths:
-            length = available.get(path, 0)
-            if len(batch) >= MAX_TRACKS or (batch and size + length > LIMIT):
+        for path, length in track_sizes.items():
+            if len(downloads) >= MAX_TRACKS or (downloads and size + length > LIMIT):
                 break
-            batch.append(path)
-            if path in available:
-                downloads[path] = length
+            downloads[path] = length
             size += length
         break
 
-    return batch, downloads, whole_folders
+    return downloads
 
 
 def empty_directory(directory, *, keep=None):
@@ -244,10 +219,9 @@ def apply_refresh():
     tracks = read_playlist(RELOADING_PLAYLIST)
     empty_directory(CACHE)
 
-    schedule = {'tracks': shuffle_tracks(tracks), 'cursor': 0, 'sizes': tagged_sizes(tracks)}
+    schedule = {'tracks': shuffle_tracks(tracks), 'cursor': 0, 'sizes': playlist_sizes(tracks)}
     save_json(SCHEDULE, schedule)
     RELOADING_PLAYLIST.replace(PLAYLIST)
-    list_folder.cache_clear()
     print('Using refreshed playlist.m3u', flush=True)
     return schedule
 
@@ -259,46 +233,32 @@ def prepare_batch(order, sizes, cursor, prefetch=None):
             raise RuntimeError(f'Unexpected batch at {CACHE}')
         return
 
-    tracks, downloads, whole_folders = plan_batch(order, sizes, cursor, prefetch)
-    print(f'Downloading {len(tracks)} tracks ({sum(downloads.values()):,} bytes) to {CACHE}', flush=True)
+    downloads = plan_batch(order, sizes, cursor)
+    print(f'Downloading {len(downloads)} tracks ({sum(downloads.values()):,} bytes) to {CACHE}', flush=True)
     empty_directory(CACHE)
-    verified = set()
-    for folder, entries in groupby(downloads.items(), key=lambda item: item[0].parent):
-        files = dict(entries)
-        if folder in whole_folders:
-            destination = CACHE / folder.parent
-            destination.mkdir(parents=True, exist_ok=True)
-            modal_volume('get', remote(folder), str(destination), prefetch=prefetch)
-        else:
-            for path in files:
-                destination = CACHE / path
-                destination.parent.mkdir(parents=True, exist_ok=True)
-                try:
-                    modal_volume('get', remote(path), str(destination), prefetch=prefetch)
-                except subprocess.CalledProcessError:
-                    list_folder.cache_clear()
-                    if list_folder(folder, prefetch).get(path) is not None:
-                        raise
-                    destination.unlink(missing_ok=True)
-        for path, size in files.items():
-            downloaded = CACHE / path
-            if not downloaded.is_file():
-                print(f'Skipping {path}: file was not downloaded', file=sys.stderr, flush=True)
-                continue
-            if downloaded.stat().st_size != size:
-                print(f'Skipping {path}: expected {size:,} bytes', file=sys.stderr, flush=True)
-                downloaded.unlink()
-                continue
-            verified.add(path)
-
-    for path in tracks:
-        if path not in downloads:
-            print(f'Skipping {path}: no file size found on Modal', file=sys.stderr, flush=True)
+    verified = []
+    for path, size in downloads.items():
+        destination = CACHE / path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            modal_volume('get', remote(path), str(destination), prefetch=prefetch)
+        except subprocess.CalledProcessError:
+            if list_folder(path.parent, prefetch).get(path) is not None:
+                raise
+            destination.unlink(missing_ok=True)
+        if not destination.is_file():
+            print(f'Skipping {path}: file was not downloaded', file=sys.stderr, flush=True)
+            continue
+        if destination.stat().st_size != size:
+            print(f'Skipping {path}: expected {size:,} bytes', file=sys.stderr, flush=True)
+            destination.unlink()
+            continue
+        verified.append(str(path))
 
     save_json(CACHE_MANIFEST, {
         'start': cursor,
-        'end': cursor + len(tracks),
-        'tracks': [str(path) for path in tracks if path in verified],
+        'end': cursor + len(downloads),
+        'tracks': verified,
     })
 
 
@@ -353,7 +313,7 @@ def write_end_marker():
 def start_batch(client, batch):
     tracks = batch['tracks']
     if not tracks:
-        return []
+        return None
 
     while is_playing(client.status()):
         time.sleep(2)
@@ -369,7 +329,7 @@ def start_batch(client, batch):
             print(f'Skipping {track}: MPD did not index it', file=sys.stderr, flush=True)
     tracks = [track for track in tracks if track in indexed]
     if not tracks:
-        return []
+        return None
     tracks.append(marker)
 
     client.command_list_ok_begin()
@@ -387,28 +347,35 @@ def start_batch(client, batch):
         for track in tracks[offset:offset + QUEUE_CHUNK]:
             client.addid(track)
         song_ids.extend(client.command_list_end())
+    queue_version = int(client.status()['playlist'])
     client.play(0)
-    return song_ids
+    return song_ids, queue_version
 
 
-def watch_batch(client, song_ids):
-    previous_version = None
+def watch_batch(client, song_ids, previous_version):
+    previous_length = len(song_ids)
     marker_seen = False
     while True:
         status = client.status()
         if error := status.get('error'):
             raise RuntimeError(f'MPD reported {error}')
-        if status['state'] == 'play' and status.get('songid') == song_ids[-1] and status['playlistlength'] == '1':
+        version = int(status['playlist'])
+        length = int(status['playlistlength'])
+        if status['state'] == 'play' and status.get('songid') == song_ids[-1] and length == 1:
             marker_seen = True
-        if status['playlist'] != previous_version:
+        if status['state'] == 'stop' and length == 0:
+            # Consume removes tracks one at a time. A queue clear bumps the
+            # version only once, even if multiple entries were still queued.
+            removed = (version - previous_version) % QUEUE_VERSION_PERIOD
+            if marker_seen or (previous_length > 0 and removed == previous_length):
+                return
+            raise RuntimeError('MPD queue emptied before the batch-end marker played')
+        if version != previous_version:
             pending = [song['id'] for song in client.playlistinfo()]
             if pending and pending != song_ids[-len(pending):]:
                 raise RuntimeError('MPD queue changed while this batch was active')
-            previous_version = status['playlist']
-        if status['state'] == 'stop' and status['playlistlength'] == '0':
-            if marker_seen:
-                return
-            raise RuntimeError('MPD queue emptied before the batch-end marker played')
+        previous_version = version
+        previous_length = length
         yield
         time.sleep(0.5)
 
@@ -440,14 +407,15 @@ def play_batches():
                 playing_schedule = schedule
                 next_batch = None
                 with mpd_session() as client:
-                    song_ids = start_batch(client, batch)
-                    if song_ids:
+                    started = start_batch(client, batch)
+                    if started:
+                        song_ids, queue_version = started
                         count = len(song_ids) - 1
                         print(f'Playing batch of {count} tracks', flush=True)
                         next_batch = downloader.submit(
                             prepare_batch, schedule['tracks'], schedule['sizes'], batch['end'], cancel_prefetch
                         )
-                        for _ in watch_batch(client, song_ids):
+                        for _ in watch_batch(client, song_ids, queue_version):
                             if (next_batch is None or not next_batch.done()
                                     or not PENDING_PLAYLIST.exists()):
                                 continue
@@ -517,7 +485,6 @@ def main():
                 play_batches()
             except RECOVERABLE as error:
                 print(f'fetch_data.py: {error}. Retrying playback.', file=sys.stderr, flush=True)
-                list_folder.cache_clear()
                 for _ in range(RETRY_DELAY):
                     time.sleep(1)
                     if PENDING_PLAYLIST.exists():
