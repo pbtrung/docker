@@ -1,4 +1,13 @@
-import { Radio, Shuffle, Square, Play, Volume2, VolumeX } from "lucide-react";
+import {
+  Radio,
+  Shuffle,
+  Square,
+  Play,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   fileFromRoute,
@@ -36,6 +45,7 @@ export function App() {
   const [playback, setPlayback] = useState<Playback>("idle");
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
+  const [showVolume, setShowVolume] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [mediaDuration, setMediaDuration] = useState<number | null>(null);
   const audio = useRef<HTMLAudioElement>(null);
@@ -130,6 +140,10 @@ export function App() {
   }
 
   async function playNextTrack() {
+    await playPlaylistOffset(1);
+  }
+
+  async function playPlaylistOffset(offset: number) {
     const currentPath = track?.path;
     if (!currentPath) return;
     try {
@@ -137,8 +151,8 @@ export function App() {
       if (!response.ok) return;
       const data: { tracks: string[] } = await response.json();
       const currentIndex = data.tracks.indexOf(currentPath);
-      const nextPath = data.tracks[currentIndex + 1];
-      if (nextPath) selectTrack(nextPath);
+      const targetPath = data.tracks[currentIndex + offset];
+      if (targetPath) selectTrack(targetPath);
     } catch {
       // Keep the finished track visible if the playlist cannot be loaded.
     }
@@ -219,34 +233,63 @@ export function App() {
             </div>
           )}
           <div className="controls">
-            <button
-              className="play-button"
-              type="button"
-              onClick={() => (active ? stop() : void startAudio(path))}
+            <div
+              className="btn-group playback-group"
+              role="group"
+              aria-label="Playback controls"
             >
-              {active ? (
-                <Square size={19} fill="currentColor" />
-              ) : (
-                <Play size={19} fill="currentColor" />
-              )}
-              {active ? "Stop" : "Play"}
-            </button>
-            <button
-              className="shuffle-button"
-              type="button"
-              aria-label="Shuffle playlist"
-              title="Play a random playlist folder"
-              onClick={() => selectTrack(null)}
-            >
-              <Shuffle size={19} />
-            </button>
+              <button
+                className="play-button skip-button"
+                type="button"
+                aria-label="Next track"
+                title="Next track"
+                onClick={() => void playPlaylistOffset(1)}
+              >
+                <SkipForward size={18} />
+              </button>
+              <button
+                className="play-button"
+                type="button"
+                aria-label={active ? "Stop" : "Play"}
+                title={active ? "Stop" : "Play"}
+                onClick={() => (active ? stop() : void startAudio(path))}
+              >
+                {active ? (
+                  <Square size={19} fill="currentColor" />
+                ) : (
+                  <Play size={19} fill="currentColor" />
+                )}
+                <span className="visually-hidden">
+                  {active ? "Stop" : "Play"}
+                </span>
+              </button>
+              <button
+                className="play-button skip-button"
+                type="button"
+                aria-label="Previous track"
+                title="Previous track"
+                onClick={() => void playPlaylistOffset(-1)}
+              >
+                <SkipBack size={18} />
+              </button>
+              <button
+                className="play-button shuffle-button"
+                type="button"
+                aria-label="Shuffle playlist"
+                title="Play a random playlist folder"
+                onClick={() => selectTrack(null)}
+              >
+                <Shuffle size={19} />
+              </button>
+            </div>
             <div className="volume">
               <button
                 type="button"
-                aria-label={muted ? "Unmute" : "Mute"}
+                aria-label={muted ? "Unmute and show volume" : "Show volume"}
+                aria-expanded={showVolume}
+                aria-controls="volume-slider"
                 onClick={() => {
-                  if (audio.current) audio.current.muted = !muted;
-                  setMuted(!muted);
+                  setShowVolume(!showVolume);
                 }}
               >
                 {muted || volume === 0 ? (
@@ -255,24 +298,27 @@ export function App() {
                   <Volume2 size={20} />
                 )}
               </button>
-              <input
-                type="range"
-                className="volume-slider"
-                min="0"
-                max="1"
-                step="0.01"
-                value={muted ? 0 : volume}
-                aria-label="Volume"
-                onChange={(event) => {
-                  const value = Number(event.target.value);
-                  if (audio.current) {
-                    audio.current.volume = value;
-                    audio.current.muted = false;
-                  }
-                  setMuted(false);
-                  setVolume(value);
-                }}
-              />
+              {showVolume && (
+                <input
+                  type="range"
+                  className="volume-slider"
+                  id="volume-slider"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={muted ? 0 : volume}
+                  aria-label="Volume"
+                  onChange={(event) => {
+                    const value = Number(event.target.value);
+                    if (audio.current) {
+                      audio.current.volume = value;
+                      audio.current.muted = false;
+                    }
+                    setMuted(false);
+                    setVolume(value);
+                  }}
+                />
+              )}
             </div>
           </div>
           <div className="format-line">
