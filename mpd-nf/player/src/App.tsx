@@ -196,13 +196,11 @@ export function App() {
               if (audio.current?.hasAttribute("src")) setPlayback("buffering");
             }}
             onTimeUpdate={(event) => {
-              if (path !== null)
-                setElapsed(Math.floor(event.currentTarget.currentTime));
+              setElapsed(Math.floor(event.currentTarget.currentTime));
             }}
             onDurationChange={(event) => {
               const value = event.currentTarget.duration;
-              if (path !== null)
-                setMediaDuration(Number.isFinite(value) ? value : null);
+              setMediaDuration(Number.isFinite(value) ? value : null);
             }}
             onEnded={() => {
               setPlayback("ended");
@@ -212,7 +210,7 @@ export function App() {
               if (playback === "playing") setPlayback("error");
             }}
           />
-          {path !== null && (
+          {track && (
             <div className="file-progress">
               <progress
                 aria-label="File playback progress"
@@ -241,11 +239,11 @@ export function App() {
               <button
                 className="play-button skip-button"
                 type="button"
-                aria-label="Next track"
-                title="Next track"
-                onClick={() => void playPlaylistOffset(1)}
+                aria-label="Previous track"
+                title="Previous track"
+                onClick={() => void playPlaylistOffset(-1)}
               >
-                <SkipForward size={18} />
+                <SkipBack size={18} />
               </button>
               <button
                 className="play-button"
@@ -266,11 +264,11 @@ export function App() {
               <button
                 className="play-button skip-button"
                 type="button"
-                aria-label="Previous track"
-                title="Previous track"
-                onClick={() => void playPlaylistOffset(-1)}
+                aria-label="Next track"
+                title="Next track"
+                onClick={() => void playPlaylistOffset(1)}
               >
-                <SkipBack size={18} />
+                <SkipForward size={18} />
               </button>
               <button
                 className="play-button shuffle-button"
