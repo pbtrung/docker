@@ -19,16 +19,24 @@ The Modal SDK reads its credentials directly from the runtime environment. The i
 
 ## Listen
 
-Open `/stream` with a player that supports HTTP Basic authentication and Ogg Opus. `/stream/default` and `/play` are equivalent. The first listener starts a randomly chosen folder from the playlist and hears its tracks in playlist order. Other listeners opening the same URL join that broadcast. The response ends after the chosen folder finishes. A new request after the broadcast ends selects a new folder.
+Open `/` for the web player and press **Play** to hear a randomly selected playlist folder in track order. Open `/path=<volume-path>` to play a specific lossless file. Percent-encode characters such as `#`, `?`, and `%` in file URLs. Listeners on the same source share a broadcast. The playlist response ends after the chosen folder finishes, and a fresh broadcast selects a new folder.
 
 | Path | Response |
 | --- | --- |
-| `/stream`, `/stream/default`, `/play` | Shared playlist broadcast |
-| `/play/<volume-path>` | Broadcast a specific lossless file |
+| `/` | Web player for the random playlist |
+| `/path=<volume-path>` | Web player for a specific lossless file |
+| `/?audio=1` | Raw Ogg Opus for the random playlist |
+| `/path=<volume-path>?audio=1` | Raw Ogg Opus for a specific lossless file |
 | `/metadata` | JSON metadata for the current track |
 | `/metrics` | JSON process and streaming metrics |
 
-The service supports up to 5 concurrent broadcasts and 20 concurrent listeners total. Starting a new broadcast or joining an existing one returns HTTP `503` when the required slot is unavailable. The server streams files from Modal and does not need a persistent volume. Restart the service to load changes to the M3U.
+The service supports one broadcast with up to 20 concurrent listeners. Starting another broadcast or joining a full broadcast returns HTTP `503` until a slot is available. The server sends up to five seconds of audio ahead of playback so players can buffer it. The server streams files from Modal and does not need a persistent volume. Restart the service to load changes to the M3U.
+
+The web player polls `/metadata` and `/metrics` every five seconds. Its charts show the last five minutes of outgoing data rate, memory use, and listener count from the current browser session. Use either raw audio URL with an external player that supports HTTP Basic authentication and Ogg Opus.
+
+## Player development
+
+Run `npm ci` from `mpd-nf/player`, then `npm run dev` alongside the stream server on `127.0.0.1:8000` with `--metrics`. Vite proxies the audio and telemetry requests. Run `npm run build` to produce the bundle that the Python server serves. Use `npm test`, `npm run lint`, and `npm run format:check` for local checks, or `npm run format` to format the source.
 
 ## Health checks
 

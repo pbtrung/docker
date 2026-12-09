@@ -1,0 +1,67 @@
+import { useEffect, useState } from "react";
+import {
+  addSample,
+  POLL_MS,
+  type Metadata,
+  type Metrics,
+  type Sample,
+} from "./telemetry";
+
+async function read<T>(endpoint: string, signal: AbortSignal): Promise<T> {
+  const response = await fetch(endpoint, { signal, cache: "no-store" });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json() as Promise<T>;
+}
+
+export function useTelemetry() {
+  const [metadata, setMetadata] = useState<Metadata | null>(null);
+  const [history, setHistory] = useState<Sample[]>([]);
+  const [metadataAvailable, setMetadataAvailable] = useState<boolean | null>(
+    null,
+  );
+  const [metricsAvailable, setMetricsAvailable] = useState<boolean | null>(
+    null,
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const poll = () => {
+      const signal = AbortSignal.any([
+        controller.signal,
+        AbortSignal.timeout(4_500),
+      ]);
+      void read<Metadata>("/metadata", signal).then(
+        (value) => {
+          if (controller.signal.aborted) return;
+          setMetadata(value);
+          setMetadataAvailable(true);
+        },
+        () => {
+          if (controller.signal.aborted) return;
+          setMetadataAvailable(false);
+        },
+      );
+      void read<Metrics>("/metrics", signal).then(
+        (value) => {
+          if (controller.signal.aborted) return;
+          const at = Date.now();
+          setHistory((samples) => addSample(samples, value, at));
+          setMetricsAvailable(true);
+        },
+        () => {
+          if (controller.signal.aborted) return;
+          setMetricsAvailable(false);
+        },
+      );
+    };
+
+    poll();
+    const timer = window.setInterval(poll, POLL_MS);
+    return () => {
+      window.clearInterval(timer);
+      controller.abort();
+    };
+  }, []);
+
+  return { metadata, history, metadataAvailable, metricsAvailable };
+}

@@ -15,21 +15,25 @@ from contextlib import aclosing, asynccontextmanager
 from dataclasses import dataclass
 from fractions import Fraction
 from itertools import chain
+from pathlib import Path
 
 import anyio
 import av
 import modal
 import uvicorn
 from fastapi import FastAPI, HTTPException
-from starlette.responses import JSONResponse, StreamingResponse
+from starlette.responses import FileResponse, JSONResponse, StreamingResponse
+from starlette.staticfiles import StaticFiles
 
 LOG = logging.getLogger("uvicorn.error")
 MAX_CHUNK = 64 * 1024
 MAX_PENDING_PAGES = 4
 OPUS_RATE = 48_000
-MAX_SHARED_BYTES = 256 * 1024
+STREAM_BUFFER_SECONDS = 5
+MAX_SHARED_BYTES = 512 * 1024
 MAX_SHARED_PAGES = 128
 MAX_HEADER_BYTES = 256 * 1024
+PLAYER_DIR = Path(__file__).resolve().with_name("player") / "dist"
 EXCLUDED_SUFFIXES = {".m4a", ".m4b", ".mka", ".mkv", ".mks", ".mk3d", ".webm"}
 PLAYLIST_SUFFIXES = {".m3u", ".m3u8", ".pls", ".cue"}
 
@@ -165,13 +169,15 @@ class OggWriter:
 
 
 class Transcode:
-    def __init__(self, volume, path, settings):
+    def __init__(self, volume, path, settings, track_start):
         self.downloaded = 0
         self.encoded = 0
         self.volume = volume
         self.path = path
         self.settings = settings
         self.track_metadata = None
+        self.track_start = track_start
+        self.duration = 0.0
         self.error = None
         self.stopped = threading.Event()
         self.done = threading.Event()
@@ -254,18 +260,22 @@ class Transcode:
                 opus.codec_context.format = "flt"
                 opus.layout = layout
                 opus.bit_rate = self.settings.bitrate
-                clock_start = None
+                first_pts = None
 
                 def mux(packets):
-                    nonlocal clock_start
+                    nonlocal first_pts
                     for packet in packets:
                         if self.settings.clock_sync and packet.pts is not None:
                             seconds = float(packet.pts * packet.time_base)
-                            now = time.monotonic()
-                            if clock_start is None:
-                                clock_start = now - seconds
-                            if self.stopped.wait(max(0, clock_start + seconds - now)):
+                            if first_pts is None:
+                                first_pts = seconds
+                                if self.track_start is None:
+                                    self.track_start = time.monotonic()
+                            elapsed = seconds - first_pts
+                            deadline = self.track_start + elapsed - STREAM_BUFFER_SECONDS
+                            if self.stopped.wait(max(0, deadline - time.monotonic())):
                                 return
+                            self.duration = elapsed + float(packet.duration * packet.time_base)
                         output.mux(packet)
 
                 for decoded_frame in chain((first,), decoded):
@@ -396,6 +406,7 @@ class Broadcast:
         self.downloaded = 0
         self.encoded = 0
         self.transcode = None
+        self.next_track_start = None
         self.track_metadata = None
         self.headers = ()
         self.pages = {}
@@ -426,7 +437,9 @@ class Broadcast:
             self.oldest += 1
 
     async def play_track(self, path):
-        stream = self.transcode = Transcode(self.volume, path, self.settings)
+        stream = self.transcode = Transcode(
+            self.volume, path, self.settings, self.next_track_start
+        )
         headers = []
         header_bytes = 0
         try:
@@ -451,6 +464,9 @@ class Broadcast:
                         self.join_page = self.next_page
                     self.publish(data)
                     self.notify()
+            # Keep the five-second lead on one playback clock across track changes.
+            if stream.track_start is not None:
+                self.next_track_start = stream.track_start + stream.duration
         finally:
             cleanup = asyncio.create_task(anyio.to_thread.run_sync(stream.close))
             try:
@@ -770,16 +786,27 @@ def create_app(volume, settings=Settings(), playlist=None):
         clients += 1
         return AudioResponse(broadcast, release)
 
-    @app.get("/play")
-    async def play_playlist():
+    def player():
+        index = PLAYER_DIR / "index.html"
+        if not index.is_file():
+            raise HTTPException(503, "The web player has not been built")
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})
+
+    if (PLAYER_DIR / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=PLAYER_DIR / "assets"), name="player-assets")
+
+    @app.get("/")
+    async def play_playlist(audio: bool = False):
+        if not audio:
+            return player()
         if not folders:
             raise HTTPException(404, "No playlist configured")
         return join(None)
 
-    @app.get("/play/{filename:path}")
-    async def play(filename: str):
+    @app.get("/path={filename:path}")
+    async def play(filename: str, audio: bool = False):
         validate_path(filename)
-        return join(filename)
+        return join(filename) if audio else player()
 
     @app.get("/metadata")
     async def metadata():

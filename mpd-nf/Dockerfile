@@ -10,6 +10,14 @@ RUN apk add --no-cache build-base pkgconf python3-dev ffmpeg-dev py3-pip && \
     python3 -m venv --without-pip /opt/stream && \
     python3 -m pip --python /opt/stream install --no-cache-dir -r /tmp/stream-requirements.txt
 
+FROM node:current-alpine AS player-builder
+
+WORKDIR /player
+COPY player/package.json player/package-lock.json ./
+RUN npm ci --include=dev
+COPY player/ ./
+RUN npm run build
+
 FROM base
 
 RUN addgroup -g 1000 stream && \
@@ -24,6 +32,7 @@ ENV PATH="/opt/stream/bin:${PATH}" \
     PYTHONMALLOC=malloc
 
 COPY stream.py /usr/local/bin/stream.py
+COPY --from=player-builder /player/dist /usr/local/bin/player/dist
 COPY nginx.conf /etc/nginx/nginx.conf
 COPY entrypoint.sh /usr/local/bin/stream-entrypoint
 COPY --chmod=755 healthcheck.sh /usr/local/bin/stream-healthcheck

@@ -45,7 +45,7 @@ trap 'stop_services; exit 0' INT TERM
 
 MODAL_CONFIG_PATH=/dev/null su-exec stream:stream python3 -X cpu_count=1 /usr/local/bin/stream.py \
     --volume "${MODAL_VOLUME:-tor}" --playlist "${MODAL_PLAYLIST:-playlist.m3u}" \
-    --host 127.0.0.1 --port 8000 --max-streams 5 --max-clients 20 --metrics &
+    --host 127.0.0.1 --port 8000 --max-streams 1 --max-clients 20 --metrics &
 stream_pid=$!
 unset MODAL_TOKEN_ID MODAL_TOKEN_SECRET
 
