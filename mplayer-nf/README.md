@@ -66,13 +66,25 @@ a build secret or when picking up a new commit from a branch.
 
 Run one replica, since the player takes an exclusive Modal playback lease.
 In Cloudflare, set the tunnel's published hostname to an HTTP origin of
-`http://127.0.0.1:8000`. The player binds to loopback, so leave Northflank
-ports unconfigured. Use Cloudflare Access if the player is private. To check
-readiness from inside the container, use a Northflank CMD probe with
+`http://127.0.0.1:8000`. The player listens on `0.0.0.0:8000`. Leave Northflank
+ports unconfigured when Cloudflare Tunnel provides access. Use Cloudflare
+Access if the player is private. To check readiness from inside the container,
+use a Northflank CMD probe with
 `wget -q -O /dev/null http://127.0.0.1:8000/`.
 
-The default command plays the existing Modal `tor` volume. Startup can take
-time while the player recovers the volume and acquires the playback lease.
+## Default player command
+
+The build copies `magnet.txt` from the root of the Modal repository to
+`/opt/mplayer/magnet.txt`. The default command plays the existing Modal `tor`
+volume and processes the sources from that list.
+
+```sh
+mplayer --player-dir /opt/mplayer/player --http-host 0.0.0.0 \
+  --allow-remote-http /opt/mplayer/magnet.txt
+```
+
+Startup can take time while the player recovers the volume and acquires the
+playback lease.
 
 [Northflank secret groups](https://northflank.com/docs/v1/application/secure/manage-secret-groups) ·
 [Create a secret group](https://northflank.com/docs/v1/api/project/secrets/create-project-secret) ·

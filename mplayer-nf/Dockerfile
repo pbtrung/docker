@@ -42,8 +42,8 @@ if ! GIT_TERMINAL_PROMPT=0 git \
     echo 'Unable to clone the Modal repository. Check GITHUB_TOKEN, MODAL_REPO_URL and MODAL_REPO_REF.' >&2
     exit 1
 fi
-git -C /checkout/repo checkout --quiet HEAD -- mplayer-go
-cp -R /checkout/repo/mplayer-go /src/
+git -C /checkout/repo checkout --quiet HEAD -- mplayer-go magnet.txt
+cp -R /checkout/repo/mplayer-go /checkout/repo/magnet.txt /src/
 SH
 
 WORKDIR /src/mplayer-go
@@ -65,7 +65,9 @@ WORKDIR /opt/mplayer
 COPY --from=build /out/mplayer /usr/local/bin/mplayer
 COPY --from=build /out/player ./player
 COPY --from=build /out/modal ./modal
+COPY --from=build /src/magnet.txt ./magnet.txt
 COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
 
 USER mplayer
 ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/entrypoint.sh"]
+CMD ["--player-dir", "/opt/mplayer/player", "--http-host", "0.0.0.0", "--allow-remote-http", "/opt/mplayer/magnet.txt"]
