@@ -82,9 +82,6 @@ volume and processes the sources from that list.
 mplayer --player-dir /opt/mplayer/player /opt/mplayer/magnet.txt
 ```
 
-The entrypoint preloads `/usr/lib/libmimalloc.so.3` from Alpine's `mimalloc3`
-package for the player process.
-
 Startup can take time while the player recovers the volume and acquires the
 playback lease.
 
