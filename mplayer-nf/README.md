@@ -66,7 +66,7 @@ a build secret or when picking up a new commit from a branch.
 
 Run one replica, since the player takes an exclusive Modal playback lease.
 In Cloudflare, set the tunnel's published hostname to an HTTP origin of
-`http://127.0.0.1:8000`. The player listens on `0.0.0.0:8000`. Leave Northflank
+`http://127.0.0.1:8000`. The player listens on that loopback address. Leave Northflank
 ports unconfigured when Cloudflare Tunnel provides access. Use Cloudflare
 Access if the player is private. To check readiness from inside the container,
 use a Northflank CMD probe with
@@ -79,9 +79,11 @@ The build copies `magnet.txt` from the root of the Modal repository to
 volume and processes the sources from that list.
 
 ```sh
-mplayer --player-dir /opt/mplayer/player --http-host 0.0.0.0 \
-  --allow-remote-http /opt/mplayer/magnet.txt
+mplayer --player-dir /opt/mplayer/player /opt/mplayer/magnet.txt
 ```
+
+The entrypoint preloads `/usr/lib/libmimalloc.so.3` from Alpine's `mimalloc3`
+package for the player process.
 
 Startup can take time while the player recovers the volume and acquires the
 playback lease.

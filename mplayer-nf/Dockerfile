@@ -56,7 +56,7 @@ FROM alpine:edge AS runtime
 
 RUN apk update && \
     apk --no-cache upgrade && \
-    apk --no-cache add bash ca-certificates ffmpeg-libs tini && \
+    apk --no-cache add bash ca-certificates ffmpeg-libs mimalloc3 tini && \
     apk --no-cache add --repository https://dl-cdn.alpinelinux.org/alpine/edge/testing cloudflared && \
     addgroup -S mplayer && \
     adduser -S -G mplayer mplayer
@@ -70,4 +70,4 @@ COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
 
 USER mplayer
 ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/entrypoint.sh"]
-CMD ["--player-dir", "/opt/mplayer/player", "--http-host", "0.0.0.0", "--allow-remote-http", "/opt/mplayer/magnet.txt"]
+CMD ["--player-dir", "/opt/mplayer/player", "/opt/mplayer/magnet.txt"]
