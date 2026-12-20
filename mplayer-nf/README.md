@@ -10,32 +10,59 @@ image contains the Go player, browser assets, and cloudflared. It also copies
 player uploads the Python sources to Modal and uses `requirements.txt` to
 install dependencies in the remote Modal worker image.
 
-## Build settings
+## Northflank secret group
 
-| Setting | Where to set it | Value |
+Create one **Build & Runtime** project secret group and restrict it to the
+`mplayer-nf` combined service. Add all six values to that group. The group
+provides the runtime environment variables and the Docker secret mounts for
+BuildKit. Northflank also makes the group's variables available to the build
+as build arguments. This Dockerfile does not declare or read those arguments.
+
+| Secret | Group field | Value |
 | --- | --- | --- |
-| `GITHUB_TOKEN` | Northflank Docker secret mount | Fine-grained GitHub PAT scoped to the Modal repository with **Contents: Read-only** |
-| `MODAL_REPO_URL` | Northflank Docker secret mount | GitHub HTTPS clone URL |
-| `MODAL_REPO_REF` | Northflank Docker secret mount | Commit SHA, tag or branch |
+| `MODAL_TOKEN_ID` | `secrets.variables` | Modal token ID |
+| `MODAL_TOKEN_SECRET` | `secrets.variables` | Modal token secret |
+| `CF_TUNNEL_TOKEN` | `secrets.variables` | Connector token from the remotely managed Cloudflare Tunnel |
+| `GITHUB_TOKEN` | `secrets.dockerSecretMounts` | Fine-grained GitHub PAT scoped to the Modal repository with **Contents: Read-only** |
+| `MODAL_REPO_URL` | `secrets.dockerSecretMounts` | GitHub HTTPS clone URL |
+| `MODAL_REPO_REF` | `secrets.dockerSecretMounts` | Commit SHA, tag or branch |
 
-Set all three values under `dockerSecretMounts` in the Northflank combined
-service API, using the names above as mount IDs. BuildKit reads the values
-from `/run/secrets` during the checkout. The Git metadata stays in a temporary
-mount. Use a commit SHA for `MODAL_REPO_REF` to pin the source. BuildKit's
-cache key excludes secret values, so disable build layer caching or trigger
-an uncached build when you change a build secret or need to pick up a new
-commit from a branch.
+If the dashboard only shows **Secret Files**, use the project secret group
+API to configure the Docker mounts. Send the following JSON to
+`POST /v1/projects/{projectId}/secrets` for a new group. For an existing group,
+use `PATCH /v1/projects/{projectId}/secrets/{secretId}`, omit `name`, and keep
+any existing entries you still need in the maps you update. Replace `mplayer-nf` in
+`restrictions.nfObjects` if your combined service has a different ID.
 
-## Runtime secrets and tunnel
+```json
+{
+  "name": "mplayer-nf",
+  "type": "secret",
+  "secretType": "environment-arguments",
+  "restrictions": {
+    "restricted": true,
+    "nfObjects": [{"id": "mplayer-nf", "type": "service"}]
+  },
+  "secrets": {
+    "variables": {
+      "MODAL_TOKEN_ID": "<Modal token ID>",
+      "MODAL_TOKEN_SECRET": "<Modal token secret>",
+      "CF_TUNNEL_TOKEN": "<Cloudflare Tunnel token>"
+    },
+    "dockerSecretMounts": {
+      "GITHUB_TOKEN": {"data": "<base64 of the PAT>", "encoding": "utf-8"},
+      "MODAL_REPO_URL": {"data": "<base64 of the HTTPS clone URL>", "encoding": "utf-8"},
+      "MODAL_REPO_REF": {"data": "<base64 of the commit SHA, tag, or branch>", "encoding": "utf-8"}
+    }
+  }
+}
+```
 
-Link a Northflank runtime secret group to this service and add these required
-secrets. Northflank injects them as runtime environment variables.
+BuildKit reads the three Docker mounts from `/run/secrets` during checkout.
+Use a commit SHA to pin the source, and trigger an uncached build after changing
+a build secret or when picking up a new commit from a branch.
 
-| Runtime secret | Value |
-| --- | --- |
-| `MODAL_TOKEN_ID` | Modal token ID |
-| `MODAL_TOKEN_SECRET` | Modal token secret |
-| `CF_TUNNEL_TOKEN` | Connector token from the remotely managed Cloudflare Tunnel |
+## Cloudflare Tunnel
 
 Run one replica, since the player takes an exclusive Modal playback lease.
 In Cloudflare, set the tunnel's published hostname to an HTTP origin of
@@ -47,6 +74,7 @@ readiness from inside the container, use a Northflank CMD probe with
 The default command plays the existing Modal `tor` volume. Startup can take
 time while the player recovers the volume and acquires the playback lease.
 
-[Northflank combined service API](https://northflank.com/docs/v1/api/project/services/create-combined-service) ·
-[Northflank runtime secrets](https://northflank.com/docs/v1/application/secure/manage-secret-groups) ·
+[Northflank secret groups](https://northflank.com/docs/v1/application/secure/manage-secret-groups) ·
+[Create a secret group](https://northflank.com/docs/v1/api/project/secrets/create-project-secret) ·
+[Patch a secret group](https://northflank.com/docs/v1/api/project/secrets/patch-project-secret) ·
 [Cloudflare Tunnel tokens](https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/)
