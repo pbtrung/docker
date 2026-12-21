@@ -17,12 +17,7 @@ stop_children() {
 
 trap 'stop_children; exit 0' TERM INT
 
-env -u CF_TUNNEL_TOKEN -u TUNNEL_TOKEN \
-    LD_PRELOAD=/usr/lib/libmimalloc.so.3 \
-    MIMALLOC_ALLOW_THP=0 \
-    MIMALLOC_PURGE_DECOMMITS=1 \
-    MIMALLOC_PURGE_DELAY=10 \
-    mplayer "$@" &
+env -u CF_TUNNEL_TOKEN -u TUNNEL_TOKEN mplayer "$@" &
 player_pid=$!
 TUNNEL_TOKEN="$CF_TUNNEL_TOKEN" env -u CF_TUNNEL_TOKEN -u MODAL_TOKEN_ID -u MODAL_TOKEN_SECRET \
     cloudflared tunnel --no-autoupdate run &

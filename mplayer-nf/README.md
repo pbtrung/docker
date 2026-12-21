@@ -82,10 +82,6 @@ volume and processes the sources from that list.
 mplayer --player-dir /opt/mplayer/player /opt/mplayer/magnet.txt
 ```
 
-The entrypoint preloads Alpine's `mimalloc3` for `mplayer` with
-`MIMALLOC_ALLOW_THP=0`, `MIMALLOC_PURGE_DECOMMITS=1`, and
-`MIMALLOC_PURGE_DELAY=10` (milliseconds).
-
 Startup can take time while the player recovers the volume and acquires the
 playback lease.
 
