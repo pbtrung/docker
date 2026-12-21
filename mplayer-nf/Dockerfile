@@ -56,7 +56,7 @@ FROM alpine:edge AS runtime
 
 RUN apk update && \
     apk --no-cache upgrade && \
-    apk --no-cache add bash ca-certificates ffmpeg-libs tini && \
+    apk --no-cache add bash ca-certificates ffmpeg-libs mimalloc3 tini && \
     apk --no-cache add --repository https://dl-cdn.alpinelinux.org/alpine/edge/testing cloudflared && \
     addgroup -S mplayer && \
     adduser -S -G mplayer mplayer
