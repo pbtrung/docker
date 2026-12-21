@@ -81,4 +81,4 @@ COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
 
 USER mplayer
 ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/entrypoint.sh"]
-CMD ["--player-dir", "/opt/mplayer/player", "/opt/mplayer/magnet.txt"]
+CMD ["--encoder", "flac", "--player-dir", "/opt/mplayer/player", "/opt/mplayer/magnet.txt"]

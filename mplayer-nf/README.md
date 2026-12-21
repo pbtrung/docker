@@ -62,8 +62,8 @@ any existing entries you still need in the maps you update. Replace `mplayer-nf`
 ```
 
 BuildKit reads the three Docker mounts from `/run/secrets` during checkout.
-Use a commit SHA that includes the npm player project, starting with
-`e87427c`. Trigger an uncached build after changing a build secret or when
+Use commit `3310460` or a later revision of the Modal repository that supports
+`--encoder flac`. Trigger an uncached build after changing a build secret or when
 picking up a new commit from a branch.
 
 ## Cloudflare Tunnel
@@ -80,10 +80,11 @@ use a Northflank CMD probe with
 
 The build copies `magnet.txt` from the root of the Modal repository to
 `/opt/mplayer/magnet.txt`. The default command plays the existing Modal `tor`
-volume and processes the sources from that list.
+volume and processes the sources from that list, serving 44.1 kHz, 16-bit stereo
+Ogg FLAC.
 
 ```sh
-mplayer --player-dir /opt/mplayer/player /opt/mplayer/magnet.txt
+mplayer --encoder flac --player-dir /opt/mplayer/player /opt/mplayer/magnet.txt
 ```
 
 Startup can take time while the player recovers the volume and acquires the
