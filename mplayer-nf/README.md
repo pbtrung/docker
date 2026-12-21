@@ -3,12 +3,15 @@
 Create a Dockerfile combined service for this repository with **BuildKit**. Set
 the Dockerfile path to `/mplayer-nf/Dockerfile` and the build context to
 `/mplayer-nf`. The builder fetches the GitHub repository for the local sibling
-checkout `../modal` and compiles `mplayer-go/` with CGO and FFmpeg. The runtime
-image contains the Go player, browser assets, and cloudflared. It also copies
-`mplayer-go/modal/*.py` and `mplayer-go/modal/requirements.txt` into
-`/opt/mplayer/modal/`, matching `mplayer-go/mplayer.def`. At startup the Go
-player uploads the Python sources to Modal and uses `requirements.txt` to
-install dependencies in the remote Modal worker image.
+checkout `../modal` and compiles `mplayer-go/` with CGO and FFmpeg. A Node.js 26
+build stage installs the browser player's locked dependencies with `npm ci` and
+builds the static assets with `npm run build`. The runtime image contains the Go
+player, the built browser assets at `/opt/mplayer/player`, and cloudflared.
+The build also copies `mplayer-go/modal/*.py` and
+`mplayer-go/modal/requirements.txt` into `/opt/mplayer/modal/`, matching
+`mplayer-go/mplayer.def`. At startup the Go player uploads the Python sources to
+Modal and uses `requirements.txt` to install dependencies in the remote Modal
+worker image.
 
 ## Northflank secret group
 
@@ -59,8 +62,9 @@ any existing entries you still need in the maps you update. Replace `mplayer-nf`
 ```
 
 BuildKit reads the three Docker mounts from `/run/secrets` during checkout.
-Use a commit SHA to pin the source, and trigger an uncached build after changing
-a build secret or when picking up a new commit from a branch.
+Use a commit SHA that includes the npm player project, starting with
+`e87427c`. Trigger an uncached build after changing a build secret or when
+picking up a new commit from a branch.
 
 ## Cloudflare Tunnel
 

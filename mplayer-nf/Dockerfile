@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
-FROM alpine:edge AS build
+FROM alpine:edge AS source
 
 RUN apk update && \
     apk --no-cache upgrade && \
-    apk --no-cache add build-base ca-certificates ffmpeg-dev git go pkgconf
+    apk --no-cache add ca-certificates git
 
 WORKDIR /src
 
@@ -46,11 +46,22 @@ git -C /checkout/repo checkout --quiet HEAD -- mplayer-go magnet.txt
 cp -R /checkout/repo/mplayer-go /checkout/repo/magnet.txt /src/
 SH
 
+FROM source AS build
+
+RUN apk --no-cache add build-base ffmpeg-dev go pkgconf
+
 WORKDIR /src/mplayer-go
 RUN CGO_ENABLED=1 go build -trimpath -ldflags='-s -w' -o /out/mplayer . && \
-    mkdir -p /out/player /out/modal && \
-    cp player/player.html player/player.css player/player.js /out/player/ && \
+    mkdir -p /out/modal && \
     cp modal/*.py modal/requirements.txt /out/modal/
+
+FROM node:26-alpine AS player-build
+
+WORKDIR /src/player
+COPY --from=source /src/mplayer-go/player/package.json /src/mplayer-go/player/package-lock.json ./
+RUN npm ci --include=dev
+COPY --from=source /src/mplayer-go/player/ ./
+RUN npm run build
 
 FROM alpine:edge AS runtime
 
@@ -63,9 +74,9 @@ RUN apk update && \
 
 WORKDIR /opt/mplayer
 COPY --from=build /out/mplayer /usr/local/bin/mplayer
-COPY --from=build /out/player ./player
+COPY --from=player-build /src/player/dist ./player
 COPY --from=build /out/modal ./modal
-COPY --from=build /src/magnet.txt ./magnet.txt
+COPY --from=source /src/magnet.txt ./magnet.txt
 COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
 
 USER mplayer
