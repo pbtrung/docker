@@ -20,7 +20,7 @@ trap 'stop_children; exit 0' TERM INT
 env -u CF_TUNNEL_TOKEN -u TUNNEL_TOKEN mplayer "$@" &
 player_pid=$!
 TUNNEL_TOKEN="$CF_TUNNEL_TOKEN" env -u CF_TUNNEL_TOKEN -u MODAL_TOKEN_ID -u MODAL_TOKEN_SECRET \
-    cloudflared tunnel --no-autoupdate run &
+    cloudflared tunnel --no-autoupdate --metrics 127.0.0.1:20241 run &
 tunnel_pid=$!
 unset CF_TUNNEL_TOKEN MODAL_TOKEN_ID MODAL_TOKEN_SECRET
 

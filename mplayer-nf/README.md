@@ -72,9 +72,37 @@ Run one replica, since the player takes an exclusive Modal playback lease.
 In Cloudflare, set the tunnel's published hostname to an HTTP origin of
 `http://127.0.0.1:8000`. The player listens on that loopback address. Leave Northflank
 ports unconfigured when Cloudflare Tunnel provides access. Use Cloudflare
-Access if the player is private. To check readiness from inside the container,
-use a Northflank CMD probe with
-`wget -q -O /dev/null http://127.0.0.1:8000/`.
+Access if the player is private.
+
+## Northflank health checks
+
+In the `mplayer-nf` service, open **Health checks**, select **Add health check**
+for each probe, and choose **CMD**. Both checks reach loopback addresses from
+inside the container. Save both checks after deploying the updated image.
+
+| Probe | Initial delay | Interval | Timeout | Max failures |
+| --- | --- | --- | --- | --- |
+| Liveness | 180 s | 30 s | 3 s | 3 |
+| Readiness | 5 s | 10 s | 5 s | 2 |
+
+Enter this command for **Liveness**. Repeated failures restart the container
+when the player cannot serve its homepage. Increase the initial delay if Modal
+startup or playback lease recovery regularly takes more than three minutes.
+
+```sh
+wget -q -T 2 -O /dev/null http://127.0.0.1:8000/
+```
+
+Enter this command for **Readiness** and keep the success threshold at 1. The
+probe passes once the player serves its homepage and cloudflared has an active
+Cloudflare connection. Northflank reports readiness while Cloudflare manages
+traffic to the tunnel independently.
+
+```sh
+/bin/sh -c 'wget -q -T 2 -O /dev/null http://127.0.0.1:8000/ && wget -q -T 2 -O /dev/null http://127.0.0.1:20241/ready'
+```
+
+[Northflank health checks](https://northflank.com/docs/v1/application/observe/configure-health-checks) · [Cloudflare Tunnel readiness](https://developers.cloudflare.com/tunnel/observability/)
 
 ## Default player command
 
