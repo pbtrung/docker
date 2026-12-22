@@ -1,6 +1,10 @@
 #!/bin/bash
 set -eu
 
+if [[ $# -eq 1 && ${1:-} == --version ]]; then
+    exec mplayer --version
+fi
+
 : "${MODAL_TOKEN_ID:?Set MODAL_TOKEN_ID}"
 : "${MODAL_TOKEN_SECRET:?Set MODAL_TOKEN_SECRET}"
 : "${NGINX_USER:?Set NGINX_USER}"

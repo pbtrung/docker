@@ -43,6 +43,7 @@ if ! GIT_TERMINAL_PROMPT=0 git \
     exit 1
 fi
 git -C /checkout/repo checkout --quiet HEAD -- mplayer-go magnet.txt
+git -C /checkout/repo rev-parse HEAD > /src/mplayer-revision
 cp -R /checkout/repo/mplayer-go /checkout/repo/magnet.txt /src/
 SH
 
@@ -51,7 +52,8 @@ FROM source AS build
 RUN apk --no-cache add build-base ffmpeg-dev go pkgconf
 
 WORKDIR /src/mplayer-go
-RUN CGO_ENABLED=1 go build -trimpath -ldflags='-s -w' -o /out/mplayer . && \
+RUN CGO_ENABLED=1 go build -trimpath \
+    -ldflags="-s -w -X main.buildRevision=$(cat /src/mplayer-revision)" -o /out/mplayer . && \
     mkdir -p /out/modal && \
     cp modal/*.py modal/requirements.txt /out/modal/
 
