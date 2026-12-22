@@ -67,10 +67,10 @@ FROM alpine:edge AS runtime
 
 RUN apk update && \
     apk --no-cache upgrade && \
-    apk --no-cache add bash ca-certificates ffmpeg-libs tini && \
-    apk --no-cache add --repository https://dl-cdn.alpinelinux.org/alpine/edge/testing cloudflared && \
+    apk --no-cache add apache2-utils bash ca-certificates ffmpeg-libs nginx tini && \
     addgroup -S mplayer && \
-    adduser -S -G mplayer mplayer
+    adduser -S -G mplayer mplayer && \
+    install -d -m 0700 -o mplayer -g mplayer /run/mplayer-nginx
 
 WORKDIR /opt/mplayer
 COPY --from=build /out/mplayer /usr/local/bin/mplayer
@@ -79,6 +79,9 @@ COPY --from=build /out/modal ./modal
 COPY --from=source /src/magnet.txt ./magnet.txt
 COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
 
+COPY nginx.conf /etc/nginx/nginx.conf
+
+EXPOSE 8080
 USER mplayer
 ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/entrypoint.sh"]
 CMD ["--encoder", "flac", "--player-dir", "/opt/mplayer/player", "/opt/mplayer/magnet.txt"]
