@@ -65,6 +65,25 @@ RUN npm ci --include=dev
 COPY --from=source /src/mplayer-go/player/ ./
 RUN npm run build
 
+FROM alpine:edge AS fastly-ips
+RUN apk --no-cache add ca-certificates curl jq
+RUN <<'SH'
+set -eu
+curl -fsSL --proto '=https' --retry 3 --connect-timeout 10 --max-time 30 \
+    -o /tmp/fastly.json https://api.fastly.com/public-ip-list
+jq -er '
+    if ((.addresses | type) == "array" and (.ipv6_addresses | type) == "array"
+        and (.addresses | length) > 0 and (.ipv6_addresses | length) > 0)
+    then (.addresses + .ipv6_addresses)
+    else error("Fastly response must contain both IPv4 and IPv6 ranges")
+    end
+    | if all(.[]; type == "string" and test("^[0-9A-Fa-f:.]+/[1-9][0-9]{0,2}$"))
+      then unique[] | "\(.) 1;"
+      else error("Fastly response contains an invalid CIDR")
+      end
+' /tmp/fastly.json > /fastly-ips.conf
+SH
+
 FROM alpine:edge AS runtime
 
 RUN apk update && \
@@ -86,6 +105,7 @@ COPY --from=build /out/modal ./modal
 COPY --from=source /src/magnet.txt ./magnet.txt
 COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
 
+COPY --from=fastly-ips /fastly-ips.conf /etc/nginx/fastly-ips.conf
 COPY nginx.conf /etc/nginx/nginx.conf
 
 EXPOSE 8080

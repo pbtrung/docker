@@ -69,15 +69,31 @@ endpoint. The player listens on `127.0.0.1:8000` inside the container. When
 migrating an existing deployment, remove `CF_TUNNEL_TOKEN` from the runtime
 secret group and update any custom hostname to point to Northflank.
 
-Nginx requires Basic Auth for all player routes. It builds a bcrypt password
-file at startup from the runtime secrets and strips the Authorization header
-before proxying. Audio streams through without response buffering.
+Enable **Northflank CDN** for the linked custom subdomain and wait until it
+is active. Under **Configure → Networking → Custom domains & security rules**
+for port 8080, disable the default `code.run` hostname. [Northflank CDN](https://northflank.com/docs/v1/application/domains/use-a-cdn) · [Domain routing](https://northflank.com/docs/v1/application/domains/link-a-domain-to-a-port)
 
-Nginx allows 10 requests per second per client IP with a burst of 50, and 60
-requests per second across the service with a burst of 120. Excess requests
-receive HTTP 429. Northflank public ingress supplies the client address in
-`X-Envoy-External-Address`. The service-wide limit also covers requests made
-directly within the project. [Northflank networking](https://northflank.com/docs/v1/application/network/networking-on-northflank)
+Nginx checks `X-Envoy-External-Address` against Fastly's IPv4 and IPv6 ranges
+and returns HTTP 403 before Basic Auth when the address is outside those ranges.
+Northflank guarantees this header only on public ingress. Internal and VPC
+requests can supply their own value, and Fastly IPs are shared among customers.
+Keep Basic Auth on every player route. Audio streams without response buffering,
+and Nginx marks player responses `private, no-store` for the CDN. [Northflank networking](https://northflank.com/docs/v1/application/network/networking-on-northflank)
+
+The image build fetches the official Fastly IP list and fails if it cannot
+download the list or validate its shape. Run an uncached build whenever Fastly
+announces a range change. [Fastly public IP list](https://www.fastly.com/documentation/reference/api/utils/public-ip-list/)
+
+Nginx limits each connecting Fastly IP to 10 requests per second with a burst of
+50, and the service to 60 requests per second with a burst of 120. Excess
+requests receive HTTP 429. Viewers sharing a Fastly egress IP also share its
+limit.
+
+After deployment, requesting `/` on the CDN hostname without credentials
+should return HTTP 401. The same request on a direct public Northflank route,
+if one is still enabled, should return HTTP 403. Nginx only accepts
+`/healthz` from `127.0.0.1`. The CMD readiness probe reaches it directly
+inside the container.
 
 ## Northflank health checks
 
