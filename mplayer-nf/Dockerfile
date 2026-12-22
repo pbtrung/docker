@@ -83,5 +83,5 @@ COPY nginx.conf /etc/nginx/nginx.conf
 
 EXPOSE 8080
 USER mplayer
-ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/entrypoint.sh"]
+ENTRYPOINT ["/sbin/tini", "-s", "--", "/usr/local/bin/entrypoint.sh"]
 CMD ["--encoder", "flac", "--player-dir", "/opt/mplayer/player", "/opt/mplayer/magnet.txt"]
