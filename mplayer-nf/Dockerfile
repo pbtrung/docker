@@ -74,6 +74,11 @@ RUN apk update && \
     adduser -S -G mplayer mplayer && \
     install -d -m 0700 -o mplayer -g mplayer /run/mplayer-nginx
 
+RUN printf 'mplayer\n' > /etc/hostname && \
+    printf "%s\n" "PS1='mplayer> '" > /etc/profile.d/mplayer-prompt.sh
+
+ENV PS1="mplayer> "
+
 WORKDIR /opt/mplayer
 COPY --from=build /out/mplayer /usr/local/bin/mplayer
 COPY --from=player-build /src/player/dist ./player
