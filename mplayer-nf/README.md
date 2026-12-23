@@ -86,8 +86,14 @@ announces a range change. [Fastly public IP list](https://www.fastly.com/documen
 
 Nginx limits each connecting Fastly IP to 10 requests per second with a burst of
 50, and the service to 60 requests per second with a burst of 120. Excess
-requests receive HTTP 429. Viewers sharing a Fastly egress IP also share its
-limit.
+requests receive HTTP 429. Viewers sharing a Fastly egress IP share its
+request-rate limit. Nginx also caps concurrent player requests at 50 across
+the service. The Go player caps audio listeners at 20, leaving room for
+metadata and stop requests.
+
+The proxy accepts GET and HEAD for playback routes and POST for
+`/stream/stop`. Request bodies are capped at 1 KiB. Nginx allows 120 seconds
+between upstream reads so active audio streams can stay open.
 
 After deployment, requesting `/` on the CDN hostname without credentials
 should return HTTP 401. The same request on a direct public Northflank route,
