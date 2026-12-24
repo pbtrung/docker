@@ -57,41 +57,13 @@ RUN CGO_ENABLED=1 go build -trimpath \
     mkdir -p /out/modal && \
     cp modal/*.py modal/requirements.txt /out/modal/
 
-FROM node:26-alpine AS player-build
-
-WORKDIR /src/player
-COPY --from=source /src/mplayer-go/player/package.json /src/mplayer-go/player/package-lock.json ./
-RUN npm ci --include=dev
-COPY --from=source /src/mplayer-go/player/ ./
-RUN npm run build
-
-FROM alpine:edge AS fastly-ips
-RUN apk --no-cache add ca-certificates curl jq
-RUN <<'SH'
-set -eu
-curl -fsSL --proto '=https' --retry 3 --connect-timeout 10 --max-time 30 \
-    -o /tmp/fastly.json https://api.fastly.com/public-ip-list
-jq -er '
-    if ((.addresses | type) == "array" and (.ipv6_addresses | type) == "array"
-        and (.addresses | length) > 0 and (.ipv6_addresses | length) > 0)
-    then (.addresses + .ipv6_addresses)
-    else error("Fastly response must contain both IPv4 and IPv6 ranges")
-    end
-    | if all(.[]; type == "string" and test("^[0-9A-Fa-f:.]+/[1-9][0-9]{0,2}$"))
-      then unique[] | "\(.) 1;"
-      else error("Fastly response contains an invalid CIDR")
-      end
-' /tmp/fastly.json > /fastly-ips.conf
-SH
-
 FROM alpine:edge AS runtime
 
 RUN apk update && \
     apk --no-cache upgrade && \
-    apk --no-cache add apache2-utils bash ca-certificates ffmpeg-libs nginx tini && \
+    apk --no-cache add ca-certificates ffmpeg-libs tini && \
     addgroup -S mplayer && \
-    adduser -S -G mplayer mplayer && \
-    install -d -m 0700 -o mplayer -g mplayer /run/mplayer-nginx
+    adduser -S -G mplayer mplayer
 
 RUN printf 'mplayer\n' > /etc/hostname && \
     printf "%s\n" "PS1='mplayer> '" > /etc/profile.d/mplayer-prompt.sh
@@ -100,15 +72,10 @@ ENV PS1="mplayer> "
 
 WORKDIR /opt/mplayer
 COPY --from=build /out/mplayer /usr/local/bin/mplayer
-COPY --from=player-build /src/player/dist ./player
 COPY --from=build /out/modal ./modal
 COPY --from=source /src/magnet.txt ./magnet.txt
 COPY --chmod=755 entrypoint.sh /usr/local/bin/entrypoint.sh
 
-COPY --from=fastly-ips /fastly-ips.conf /etc/nginx/fastly-ips.conf
-COPY nginx.conf /etc/nginx/nginx.conf
-
-EXPOSE 8080
 USER mplayer
 ENTRYPOINT ["/sbin/tini", "-s", "--", "/usr/local/bin/entrypoint.sh"]
-CMD ["--encoder", "flac", "--player-dir", "/opt/mplayer/player", "/opt/mplayer/magnet.txt"]
+CMD ["/opt/mplayer/magnet.txt"]
