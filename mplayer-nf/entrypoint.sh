@@ -11,5 +11,6 @@ fi
 : "${CF_ACCESS_CLIENT_SECRET:?Set CF_ACCESS_CLIENT_SECRET}"
 : "${INGEST_TOKEN:?Set INGEST_TOKEN}"
 : "${CF_INGEST_URL:?Set CF_INGEST_URL}"
+: "${INGEST_PSK:?Set INGEST_PSK}"
 
-exec mplayer --cf-ingest "$CF_INGEST_URL" --encoder opus "$@"
+exec mplayer --cf-ingest "$CF_INGEST_URL" --psk "$INGEST_PSK" --encoder opus "$@"

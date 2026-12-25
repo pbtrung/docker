@@ -19,7 +19,9 @@ Use a **Runtime** group for the environment variables and a **Build**
 group for the three BuildKit Docker secret mounts. Add `CF_INGEST_URL` under
 Runtime **Variables** (`secrets.variables`) alongside the credentials. The
 entrypoint reads it from the process environment. Keep it as a plain
-`wss://` URL whose path is `/ingest`.
+`wss://` URL whose path is `/ingest`. Add `INGEST_PSK` to the same
+Runtime group. Generate a random 32-byte key, store it as 64 hex digits,
+and enter the same key in the browser unlock dialog.
 
 | Secret | Group field | Value |
 | --- | --- | --- |
@@ -28,6 +30,7 @@ entrypoint reads it from the process environment. Keep it as a plain
 | `CF_ACCESS_CLIENT_ID` | `secrets.variables` | Client ID of the Cloudflare Access producer service token |
 | `CF_ACCESS_CLIENT_SECRET` | `secrets.variables` | Client Secret of the Cloudflare Access producer service token |
 | `INGEST_TOKEN` | `secrets.variables` | Same bearer token as the Cloudflare Worker secret |
+| `INGEST_PSK` | `secrets.variables` | 64 hex digits for the encrypted audio feed |
 | `CF_INGEST_URL` | `secrets.variables` | WebSocket URL such as `wss://radio.example.com/ingest` |
 | `GITHUB_TOKEN` | `secrets.dockerSecretMounts` | Fine-grained GitHub PAT scoped to the Modal repository with **Contents: Read-only** |
 | `MODAL_REPO_URL` | `secrets.dockerSecretMounts` | GitHub HTTPS clone URL |
@@ -61,8 +64,8 @@ any existing entries you still need in the maps you update. Replace `mplayer-nf`
 ```
 
 BuildKit reads the three Docker mounts from `/run/secrets` during checkout.
-Use commit `bafbe0a` or a newer revision of the Modal repository. Deploy the
-Cloudflare Worker first. Trigger an uncached build after changing a build secret or when
+Use commit `0010229` or a newer revision of the Modal repository. Deploy the
+encrypted Cloudflare Worker and browser assets before starting the updated producer. Trigger an uncached build after changing a build secret or when
 picking up a new commit from a branch.
 
 ## Northflank networking
@@ -108,7 +111,8 @@ volume and processes the sources from that list. It publishes 48 kHz stereo
 Ogg Opus to the Cloudflare relay.
 
 ```sh
-mplayer --cf-ingest "$CF_INGEST_URL" --encoder opus /opt/mplayer/magnet.txt
+mplayer --cf-ingest "$CF_INGEST_URL" --psk "$INGEST_PSK" \
+  --encoder opus /opt/mplayer/magnet.txt
 ```
 
 Startup can take time while the player recovers the volume and acquires the
