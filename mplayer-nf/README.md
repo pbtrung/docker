@@ -21,7 +21,8 @@ Runtime **Variables** (`secrets.variables`) alongside the credentials. The
 entrypoint reads it from the process environment. Keep it as a plain
 `wss://` URL whose path is `/ingest`. Add `INGEST_PSK` to the same
 Runtime group. Generate a random 32-byte key, store it as 64 hex digits,
-and enter the same key in the browser unlock dialog.
+and enter the same key in the browser unlock dialog. The Go producer reads
+`INGEST_PSK` directly from the runtime environment.
 
 | Secret | Group field | Value |
 | --- | --- | --- |
@@ -64,9 +65,11 @@ any existing entries you still need in the maps you update. Replace `mplayer-nf`
 ```
 
 BuildKit reads the three Docker mounts from `/run/secrets` during checkout.
-Use commit `0010229` or a newer revision of the Modal repository. Deploy the
-encrypted Cloudflare Worker and browser assets before starting the updated producer. Trigger an uncached build after changing a build secret or when
-picking up a new commit from a branch.
+Set `MODAL_REPO_REF` to commit `6fd3fd7` or a newer revision of the Modal
+repository so the producer reads the runtime key. Deploy the encrypted
+Cloudflare Worker and browser assets before starting the updated producer.
+Trigger an uncached build after changing a build secret or when picking up a
+new commit from a branch.
 
 ## Northflank networking
 
@@ -111,8 +114,7 @@ volume and processes the sources from that list. It publishes 48 kHz stereo
 Ogg Opus to the Cloudflare relay.
 
 ```sh
-mplayer --cf-ingest "$CF_INGEST_URL" --psk "$INGEST_PSK" \
-  --encoder opus /opt/mplayer/magnet.txt
+mplayer --cf-ingest "$CF_INGEST_URL" --encoder opus /opt/mplayer/magnet.txt
 ```
 
 Startup can take time while the player recovers the volume and acquires the
